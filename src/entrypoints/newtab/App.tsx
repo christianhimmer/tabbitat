@@ -30,7 +30,7 @@ import { CollectionSection } from './components/CollectionSection';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
-import { useCurrentWindowId } from './hooks/useOpenTabs';
+import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
@@ -214,8 +214,28 @@ export default function App() {
     }
   };
 
-  const saveWindow = async () => {
+  /** Guarda un grupo de pestañas de Chrome como colección nueva, con su color. */
+  const saveGroupAsCollection = async (name: string, color: string, groupTabs: OpenTab[]) => {
     if (!spaceId) return;
+    setBusy(true);
+    try {
+      const list = await createList(spaceId, name, 'collection', color);
+      const { added, skipped } = await addCards(
+        list.id,
+        groupTabs.map((tab) => ({ url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl })),
+      );
+      setSection('collections');
+      setExpanded(new Set([list.id]));
+      setQuery('');
+      setToast(
+        `Grupo guardado · ${added} pestañas${skipped > 0 ? ` · ${skipped} repetidas` : ''}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveWindow = async () => {    if (!spaceId) return;
     setBusy(true);
     try {
       const tabs = await browser.tabs.query({ currentWindow: true });
@@ -517,6 +537,7 @@ export default function App() {
         onDragState={setDragActive}
         onSaveWindow={() => void saveWindow()}
         onSaveAndClose={() => void saveWindowAndClose()}
+        onSaveGroup={(name, color, tabs) => void saveGroupAsCollection(name, color, tabs)}
       />
 
       {editing && (

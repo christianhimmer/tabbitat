@@ -146,7 +146,12 @@ export function CollectionSection({
           />
         ) : (
           <div className="collection-heading">
-            <h2 className="collection-title">{list.name}</h2>
+            <h2 className="collection-title">
+              {list.color && (
+                <span className="collection-color" style={{ background: list.color }} aria-hidden="true" />
+              )}
+              {list.name}
+            </h2>
             <p className="collection-meta">
               {cards.length} {cards.length === 1 ? 'pestaña' : 'pestañas'}
             </p>

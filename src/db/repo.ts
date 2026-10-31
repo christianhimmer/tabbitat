@@ -90,6 +90,7 @@ export async function createList(
   spaceId: string,
   name: string,
   kind: ListKind = 'collection',
+  color: string | null = null,
 ): Promise<TabList> {
   const siblings = await db.lists.where('spaceId').equals(spaceId).toArray();
   const used = new Set(alive(siblings).filter((l) => l.kind === kind).map((l) => nameKey(l.name)));
@@ -99,7 +100,7 @@ export async function createList(
     kind,
     name: uniqueName(name.trim() || 'Sin título', used),
     icon: null,
-    color: null,
+    color,
     position: maxPosition(alive(siblings)) + POSITION_STEP,
   };
   await db.lists.add(list);

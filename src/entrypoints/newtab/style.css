@@ -518,6 +518,15 @@ button:disabled {
   white-space: nowrap;
 }
 
+.collection-color {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
 .collection-meta {
   margin: 0;
   font-size: 11.5px;
@@ -802,8 +811,79 @@ button:disabled {
   padding: 0 8px 16px;
 }
 
-.tabs-group {
+.tabs-window {
   margin-bottom: 12px;
+}
+
+.tabs-enable {
+  margin: 0 12px 10px;
+  padding: 7px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.tabs-enable:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* ---------- Grupos de pestañas de Chrome ---------- */
+
+.tab-group {
+  margin: 2px 0 6px 2px;
+  padding-left: 7px;
+  border-left: 2px solid var(--border);
+  border-radius: 2px;
+}
+
+.tab-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.tab-group-head:hover {
+  background: var(--panel-2);
+}
+
+.tab-group-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.tab-group-name {
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-group-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-group .open-tab {
+  padding-left: 12px;
+}
+
+.tab-group .ghost-icon {
+  opacity: 0;
+}
+
+.tab-group-head:hover .ghost-icon {
+  opacity: 1;
 }
 
 .tabs-group-head {
@@ -820,6 +900,8 @@ button:disabled {
 
 .tabs-group-count {
   font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .open-tab {
