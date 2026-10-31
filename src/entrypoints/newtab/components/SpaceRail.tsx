@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import type { Space } from '@/db/types';
 import { colorFor } from './Favicon';
 
@@ -12,6 +12,7 @@ interface Props {
   collectionCount: number;
   sessionCount: number;
   busy: boolean;
+  searchRef?: RefObject<HTMLInputElement | null>;
   onSelectSpace: (id: string) => void;
   onCreateSpace: (name: string) => void;
   onSection: (section: Section) => void;
@@ -29,6 +30,7 @@ export function SpaceRail({
   collectionCount,
   sessionCount,
   busy,
+  searchRef,
   onSelectSpace,
   onCreateSpace,
   onSection,
@@ -66,6 +68,7 @@ export function SpaceRail({
       </div>
 
       <input
+        ref={searchRef}
         className="search"
         type="search"
         value={query}

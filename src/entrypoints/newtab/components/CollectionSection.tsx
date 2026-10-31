@@ -11,6 +11,7 @@ interface Props {
   dragging: boolean;
   onToggle: () => void;
   onOpenCard: (card: Card) => void;
+  onEditCard: (card: Card) => void;
   onDeleteCard: (card: Card) => void;
   onOpenAll: () => void;
   onRestore: () => void;
@@ -32,6 +33,7 @@ export function CollectionSection({
   dragging,
   onToggle,
   onOpenCard,
+  onEditCard,
   onDeleteCard,
   onOpenAll,
   onRestore,
@@ -200,7 +202,7 @@ export function CollectionSection({
           ) : (
             <div className="tabs-grid">
               {cards.map((card) => (
-                <TabCard key={card.id} card={card} onOpen={onOpenCard} onDelete={onDeleteCard} />
+                <TabCard key={card.id} card={card} onOpen={onOpenCard} onDelete={onDeleteCard} onEdit={onEditCard} />
               ))}
             </div>
           )}

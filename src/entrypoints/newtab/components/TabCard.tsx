@@ -8,10 +8,11 @@ interface Props {
   listName?: string;
   onOpen: (card: Card) => void;
   onDelete: (card: Card) => void;
+  onEdit: (card: Card) => void;
 }
 
 /** Tarjeta de una pestaña guardada: título arriba, dominio o nota abajo. */
-export function TabCard({ card, listName, onOpen, onDelete }: Props) {
+export function TabCard({ card, listName, onOpen, onDelete, onEdit }: Props) {
   const host = hostOf(card.url);
   const foot = card.note ?? host;
 
@@ -31,6 +32,17 @@ export function TabCard({ card, listName, onOpen, onDelete }: Props) {
       <div className="tab-card-top">
         <Favicon url={card.url} favIconUrl={card.favIconUrl} size={20} />
         <span className="tab-card-title">{cardTitle(card)}</span>
+        <button
+          type="button"
+          className="ghost-icon"
+          title="Editar título y nota"
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(card);
+          }}
+        >
+          ✎
+        </button>
         <button
           type="button"
           className="ghost-icon"

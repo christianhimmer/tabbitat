@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { browser } from 'wxt/browser';
 import {
@@ -17,6 +17,7 @@ import {
   searchCards,
   sessionUrls,
   sortListByTitle,
+  updateCard,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
 import { importAnyFile } from '@/db/toby';
@@ -27,6 +28,7 @@ import { SpaceRail, type Section } from './components/SpaceRail';
 import { CollectionSection } from './components/CollectionSection';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
+import { TabEditor } from './components/TabEditor';
 import { useCurrentWindowId } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
@@ -55,6 +57,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Card | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const currentWindowId = useCurrentWindowId();
 
@@ -112,6 +116,25 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Atajos: `/` enfoca la búsqueda, `Esc` la limpia. Como en Toby.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target !== null &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      if (event.key === '/' && !typing) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === 'Escape' && query !== '') setQuery('');
+    };
+
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [query]);
+
   const searching = query.trim().length > 0;
   const lists = section === 'sessions' ? spaceSessions : spaceCollections;
   const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
@@ -145,6 +168,9 @@ export default function App() {
       return next;
     });
   };
+
+  const expandAll = () => setExpanded(new Set(lists.map((list) => list.id)));
+  const collapseAll = () => setExpanded(new Set());
 
   // ---------------------------------------------------------------------------
   // Pestañas abiertas → colecciones
@@ -197,6 +223,44 @@ export default function App() {
       setExpanded(new Set([list.id]));
       setQuery('');
       setToast(`Sesión guardada · ${added} pestañas`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveWindowAndClose = async () => {
+    if (!spaceId) return;
+    const tabs = await browser.tabs.query({ currentWindow: true });
+    const saveable = tabs.filter(
+      (tab): tab is typeof tab & { id: number } => tab.id !== undefined && isSavableUrl(tab.url),
+    );
+
+    if (saveable.length === 0) {
+      setToast('No hay pestañas web en esta ventana');
+      return;
+    }
+
+    const ok = window.confirm(
+      `Se guardarán ${saveable.length} pestañas como sesión y se cerrarán.\n\nLa pestaña de Tabbitat queda abierta.\n¿Seguir?`,
+    );
+    if (!ok) return;
+
+    setBusy(true);
+    try {
+      const { list } = await createSession(
+        spaceId,
+        sessionName(),
+        saveable.map((tab) => ({
+          url: tab.url!,
+          title: tab.title ?? tab.url!,
+          favIconUrl: tab.favIconUrl ?? null,
+        })),
+      );
+      await browser.tabs.remove(saveable.map((tab) => tab.id));
+      setSection('sessions');
+      setExpanded(new Set([list.id]));
+      setQuery('');
+      setToast(`Guardadas y cerradas · ${saveable.length} pestañas`);
     } finally {
       setBusy(false);
     }
@@ -314,6 +378,7 @@ export default function App() {
         collectionCount={spaceCollections.length}
         sessionCount={spaceSessions.length}
         busy={busy}
+        searchRef={searchRef}
         onSelectSpace={selectSpace}
         onCreateSpace={(name) => void addSpace(name)}
         onSection={(next) => {
@@ -341,6 +406,16 @@ export default function App() {
             </div>
 
             <div className="view-actions">
+              {lists.length > 0 && (
+                <>
+                  <button type="button" className="ghost-icon" title="Expandir todo" onClick={expandAll}>
+                    ⊞
+                  </button>
+                  <button type="button" className="ghost-icon" title="Contraer todo" onClick={collapseAll}>
+                    ⊟
+                  </button>
+                </>
+              )}
               {creating ? (
                 <form className="inline-create" onSubmit={submitCollection}>
                   <input
@@ -384,6 +459,7 @@ export default function App() {
                     listName={listNames.get(card.listId)}
                     onOpen={(row) => void browser.tabs.create({ url: row.url })}
                     onDelete={(row) => void deleteCard(row.id)}
+                    onEdit={setEditing}
                   />
                 ))}
               </div>
@@ -408,6 +484,7 @@ export default function App() {
                   dragging={dragActive}
                   onToggle={() => toggle(list.id)}
                   onOpenCard={(card) => void browser.tabs.create({ url: card.url })}
+                  onEditCard={setEditing}
                   onDeleteCard={(card) => void deleteCard(card.id)}
                   onOpenAll={() => void openAll(list)}
                   onRestore={() => void restoreSession(list)}
@@ -428,7 +505,21 @@ export default function App() {
         busy={busy}
         onDragState={setDragActive}
         onSaveWindow={() => void saveWindow()}
+        onSaveAndClose={() => void saveWindowAndClose()}
       />
+
+      {editing && (
+        <TabEditor
+          card={editing}
+          onClose={() => setEditing(null)}
+          onSave={(changes) => {
+            void updateCard(editing.id, changes).then(() => {
+              setEditing(null);
+              setToast('Pestaña actualizada');
+            });
+          }}
+        />
+      )}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

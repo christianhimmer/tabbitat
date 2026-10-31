@@ -8,13 +8,14 @@ interface Props {
   busy: boolean;
   onDragState: (dragging: boolean) => void;
   onSaveWindow: () => void;
+  onSaveAndClose: () => void;
 }
 
 /**
  * Panel derecho: pestañas abiertas ahora, agrupadas por ventana.
  * Se arrastran a una colección para guardarlas.
  */
-export function OpenTabsPanel({ currentWindowId, busy, onDragState, onSaveWindow }: Props) {
+export function OpenTabsPanel({ currentWindowId, busy, onDragState, onSaveWindow, onSaveAndClose }: Props) {
   const { tabs, refresh } = useOpenTabs();
   const groups = groupByWindow(tabs, currentWindowId);
 
@@ -38,6 +39,10 @@ export function OpenTabsPanel({ currentWindowId, busy, onDragState, onSaveWindow
 
       <button type="button" className="tabs-save" onClick={onSaveWindow} disabled={busy}>
         Guardar esta ventana como sesión
+      </button>
+
+      <button type="button" className="tabs-save is-danger" onClick={onSaveAndClose} disabled={busy}>
+        Guardar y cerrar las pestañas
       </button>
 
       <div className="tabs-groups">
