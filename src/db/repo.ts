@@ -60,6 +60,22 @@ export async function listSpaces(): Promise<Space[]> {
   return alive(await db.spaces.toArray());
 }
 
+export async function createSpace(name: string): Promise<Space> {
+  const all = alive(await db.spaces.toArray());
+  const used = new Set(all.map((space) => nameKey(space.name)));
+  const space: Space = {
+    ...base(),
+    name: uniqueName(name.trim() || 'Espacio', used),
+    kind: 'personal',
+    ownerId: null,
+    serverUrl: null,
+    serverSpaceId: null,
+    position: maxPosition(all) + POSITION_STEP,
+  };
+  await db.spaces.add(space);
+  return space;
+}
+
 export async function renameSpace(id: string, name: string): Promise<void> {
   const trimmed = name.trim();
   if (!trimmed) return;
@@ -233,6 +249,34 @@ export async function countCardsByList(spaceId: string): Promise<Record<string, 
     counts[row.listId] = (counts[row.listId] ?? 0) + 1;
   }
   return counts;
+}
+
+export interface ListSummary {
+  count: number;
+  /** Primeras tarjetas, en orden, para la vista previa de la tarjeta. */
+  preview: Card[];
+}
+
+/**
+ * Contadores + primeras tarjetas de cada lista, con **una sola** consulta.
+ * Alimenta las tarjetas de colección del tablero.
+ */
+export async function summarizeLists(
+  spaceId: string,
+  previewSize = 3,
+): Promise<Record<string, ListSummary>> {
+  const rows = await db.cards.where('spaceId').equals(spaceId).toArray();
+  const ordered = rows
+    .filter((card) => card.deletedAt === null)
+    .sort((a, b) => a.position - b.position);
+
+  const summary: Record<string, ListSummary> = {};
+  for (const card of ordered) {
+    const entry = (summary[card.listId] ??= { count: 0, preview: [] });
+    entry.count += 1;
+    if (entry.preview.length < previewSize) entry.preview.push(card);
+  }
+  return summary;
 }
 
 /** Búsqueda simple en título, URL y nota. Sin índice full-text todavía. */

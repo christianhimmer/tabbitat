@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { browser } from 'wxt/browser';
 import {
   addCards,
-  countCardsByList,
   createList,
   createSession,
+  createSpace,
   deleteCard,
   deleteList,
   ensureDefaultSpace,
@@ -13,17 +13,27 @@ import {
   listLists,
   listSessions,
   listSpaces,
+  renameList,
   searchCards,
   sessionUrls,
+  summarizeLists,
+  type ListSummary,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
 import { importAnyFile } from '@/db/toby';
-import { cardTitle, type Card, type Space, type TabList } from '@/db/types';
-import { hostOf, initialOf, isSavableUrl } from '@/lib/url';
+import type { Card, Space, TabList } from '@/db/types';
+import type { DragTab } from '@/lib/drag';
+import { isSavableUrl } from '@/lib/url';
+import { SpaceRail, type Section } from './components/SpaceRail';
+import { CollectionGrid } from './components/CollectionGrid';
+import { CollectionDetail } from './components/CollectionDetail';
+import { OpenTabsPanel } from './components/OpenTabsPanel';
+import { TabCard } from './components/TabCard';
+import { useCurrentWindowId } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
-const EMPTY_COUNTS: Record<string, number> = {};
+const EMPTY_SUMMARY: Record<string, ListSummary> = {};
 const EMPTY_SPACES: Space[] = [];
 
 /** "Ventana · 31 oct, 12:54" */
@@ -39,15 +49,17 @@ function sessionName(date = new Date()): string {
 
 export default function App() {
   const [spaceId, setSpaceId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [section, setSection] = useState<Section>('collections');
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState('');
+  const [draftName, setDraftName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
-  // Espacio personal: se crea la primera vez y queda estable.
+  const currentWindowId = useCurrentWindowId();
+
   useEffect(() => {
     void ensureDefaultSpace().then((space) => setSpaceId(space.id));
   }, []);
@@ -66,14 +78,14 @@ export default function App() {
     EMPTY_LISTS,
   );
 
-  const counts = useLiveQuery(
-    () => (spaceId ? countCardsByList(spaceId) : Promise.resolve(EMPTY_COUNTS)),
+  const summaries = useLiveQuery(
+    () => (spaceId ? summarizeLists(spaceId) : Promise.resolve(EMPTY_SUMMARY)),
     [spaceId],
-    EMPTY_COUNTS,
+    EMPTY_SUMMARY,
   );
 
-  // Al cambiar de espacio, Dexie mantiene el resultado anterior hasta resolver
-  // la nueva consulta; filtrar por `spaceId` evita seleccionar una lista ajena.
+  // Dexie deja el resultado anterior hasta resolver la nueva consulta al
+  // cambiar de espacio; filtrar por `spaceId` evita mostrar listas ajenas.
   const spaceCollections = useMemo(
     () => collections.filter((list) => list.spaceId === spaceId),
     [collections, spaceId],
@@ -84,20 +96,14 @@ export default function App() {
     [sessions, spaceId],
   );
 
-  useEffect(() => {
-    if (selectedId) return;
-    const next = spaceCollections[0]?.id ?? spaceSessions[0]?.id ?? null;
-    if (next) setSelectedId(next);
-  }, [spaceCollections, spaceSessions, selectedId]);
-
-  const selected = useMemo(
-    () => [...spaceCollections, ...spaceSessions].find((list) => list.id === selectedId) ?? null,
-    [spaceCollections, spaceSessions, selectedId],
+  const detail = useMemo(
+    () => [...spaceCollections, ...spaceSessions].find((list) => list.id === detailId) ?? null,
+    [spaceCollections, spaceSessions, detailId],
   );
 
   const cards = useLiveQuery(
-    () => (selectedId ? listCards(selectedId) : Promise.resolve(EMPTY_CARDS)),
-    [selectedId],
+    () => (detailId ? listCards(detailId) : Promise.resolve(EMPTY_CARDS)),
+    [detailId],
     EMPTY_CARDS,
   );
 
@@ -107,14 +113,68 @@ export default function App() {
     EMPTY_CARDS,
   );
 
+  const listNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const list of [...spaceCollections, ...spaceSessions]) map.set(list.id, list.name);
+    return map;
+  }, [spaceCollections, spaceSessions]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const saveCurrentTab = useCallback(async () => {
-    if (!selectedId) return;
+  const searching = query.trim().length > 0;
+
+  // ---------------------------------------------------------------------------
+  // Espacios
+  // ---------------------------------------------------------------------------
+
+  const selectSpace = (id: string) => {
+    setSpaceId(id);
+    setDetailId(null);
+    setQuery('');
+  };
+
+  const addSpace = async (name: string) => {
+    const space = await createSpace(name);
+    selectSpace(space.id);
+    setSection('collections');
+    setToast(`Espacio "${space.name}" creado`);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Pestañas abiertas → colecciones
+  // ---------------------------------------------------------------------------
+
+  const windowTabs = useCallback(async () => {
+    const tabs = await browser.tabs.query({ currentWindow: true });
+    return tabs.flatMap((tab) =>
+      isSavableUrl(tab.url)
+        ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
+        : [],
+    );
+  }, []);
+
+  const saveTab = async (listId: string, tab: DragTab) => {
+    const { added, skipped } = await addCards(listId, [tab]);
+    setToast(skipped > 0 ? 'Esa pestaña ya estaba' : added > 0 ? 'Pestaña guardada' : 'No se pudo guardar');
+  };
+
+  const dropOnList = async (list: TabList, tab: DragTab) => {
+    setDragActive(false);
+    await saveTab(list.id, tab);
+  };
+
+  const dropOnDetail = async (tab: DragTab) => {
+    setDragActive(false);
+    if (!detailId) return;
+    await saveTab(detailId, tab);
+  };
+
+  const saveCurrentTab = async () => {
+    if (!detailId) return;
     setBusy(true);
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -122,58 +182,65 @@ export default function App() {
         setToast('Esta pestaña no se puede guardar');
         return;
       }
-      const { added, skipped } = await addCards(selectedId, [
-        { url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null },
-      ]);
-      setToast(skipped > 0 ? 'Ya estaba guardada' : added > 0 ? 'Pestaña guardada' : 'No se pudo guardar');
+      await saveTab(detailId, {
+        url: tab.url,
+        title: tab.title ?? tab.url,
+        favIconUrl: tab.favIconUrl ?? null,
+      });
     } finally {
       setBusy(false);
     }
-  }, [selectedId]);
+  };
 
-  const saveWindow = useCallback(async () => {
-    if (!selectedId) return;
-    setBusy(true);
-    try {
-      const tabs = await browser.tabs.query({ currentWindow: true });
-      const inputs = tabs.flatMap((tab) =>
-        isSavableUrl(tab.url)
-          ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
-          : [],
-      );
-      if (inputs.length === 0) {
-        setToast('No hay pestañas web en esta ventana');
-        return;
-      }
-      const { added, skipped } = await addCards(selectedId, inputs);
-      setToast(skipped > 0 ? `${added} guardadas · ${skipped} repetidas` : `${added} pestañas guardadas`);
-    } finally {
-      setBusy(false);
-    }
-  }, [selectedId]);
-
-  const captureSession = useCallback(async () => {
+  const saveWindow = async () => {
     if (!spaceId) return;
     setBusy(true);
     try {
-      const tabs = await browser.tabs.query({ currentWindow: true });
-      const inputs = tabs.flatMap((tab) =>
-        isSavableUrl(tab.url)
-          ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
-          : [],
-      );
-      if (inputs.length === 0) {
+      const tabs = await windowTabs();
+      if (tabs.length === 0) {
         setToast('No hay pestañas web en esta ventana');
         return;
       }
-      const { list, added } = await createSession(spaceId, sessionName(), inputs);
+      const { list, added } = await createSession(spaceId, sessionName(), tabs);
+      setSection('sessions');
+      setDetailId(list.id);
       setQuery('');
-      setSelectedId(list.id);
       setToast(`Sesión guardada · ${added} pestañas`);
     } finally {
       setBusy(false);
     }
-  }, [spaceId]);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Acciones sobre listas
+  // ---------------------------------------------------------------------------
+
+  const addCollection = async (name: string) => {
+    if (!spaceId) return;
+    const list = await createList(spaceId, name);
+    setSection('collections');
+    setDetailId(list.id);
+    setQuery('');
+    setCreating(false);
+    setDraftName('');
+    setToast('Colección creada');
+  };
+
+  const submitCollection = (event: FormEvent) => {
+    event.preventDefault();
+    const name = draftName.trim();
+    if (!name) {
+      setCreating(false);
+      return;
+    }
+    void addCollection(name);
+  };
+
+  const openAll = async (list: TabList) => {
+    const rows = await listCards(list.id);
+    for (const card of rows) await browser.tabs.create({ url: card.url, active: false });
+    setToast(`${rows.length} pestañas abiertas`);
+  };
 
   const restoreSession = async (list: TabList) => {
     const urls = await sessionUrls(list.id);
@@ -185,42 +252,21 @@ export default function App() {
     setToast(`Sesión restaurada · ${urls.length} pestañas`);
   };
 
-  const submitNewList = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!spaceId) return;
-    const name = newName.trim();
-    if (!name) return;
-    const list = await createList(spaceId, name);
-    setNewName('');
-    setCreating(false);
-    setQuery('');
-    setSelectedId(list.id);
-    setToast('Colección creada');
-  };
-
-  const openCard = (card: Card) => {
-    void browser.tabs.create({ url: card.url });
-  };
-
-  const removeCard = (card: Card) => {
-    void deleteCard(card.id);
-  };
-
-  const openAll = async (list: TabList) => {
-    const rows = await listCards(list.id);
-    for (const card of rows) {
-      await browser.tabs.create({ url: card.url, active: false });
-    }
-    setToast(`${rows.length} pestañas abiertas`);
-  };
-
   const removeList = async (list: TabList) => {
     const ok = window.confirm(`¿Borrar "${list.name}" y sus pestañas guardadas?`);
     if (!ok) return;
     await deleteList(list.id);
-    setSelectedId(null);
+    setDetailId(null);
     setToast(list.kind === 'session' ? 'Sesión borrada' : 'Colección borrada');
   };
+
+  const rename = async (list: TabList, name: string) => {
+    await renameList(list.id, name);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Respaldo
+  // ---------------------------------------------------------------------------
 
   const exportAll = async () => {
     try {
@@ -237,10 +283,8 @@ export default function App() {
     }
   };
 
-  const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !spaceId) return;
+  const importFile = async (file: File) => {
+    if (!spaceId) return;
     setBusy(true);
     try {
       const { source, result, skipped } = await importAnyFile(await file.text());
@@ -251,7 +295,7 @@ export default function App() {
         result.cardsSkipped > 0 ? `${result.cardsSkipped} repetidas` : null,
         skipped > 0 ? `${skipped} notas omitidas` : null,
       ].filter((part): part is string => part !== null);
-      setSelectedId(null);
+      setDetailId(null);
       setToast(`${source === 'toby' ? 'Toby' : 'Respaldo'} importado: ${parts.join(' · ')}`);
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'No se pudo importar');
@@ -260,319 +304,160 @@ export default function App() {
     }
   };
 
-  const searching = query.trim().length > 0;
-  const isSession = selected?.kind === 'session';
+  // ---------------------------------------------------------------------------
+  // Contenido
+  // ---------------------------------------------------------------------------
+
+  const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
+  const lists = section === 'sessions' ? spaceSessions : spaceCollections;
+  const totalTabs = useMemo(() => {
+    if (!spaceId) return 0;
+    let total = 0;
+    for (const summary of Object.values(summaries)) total += summary.count;
+    return total;
+  }, [summaries, spaceId]);
+
+  const renderCanvas = () => {
+    if (searching) {
+      return (
+        <div className="detail">
+          <div className="detail-head">
+            <h1 className="detail-title">Resultados</h1>
+            <span className="detail-count">
+              {results.length} {results.length === 1 ? 'pestaña' : 'pestañas'} para “{query.trim()}”
+            </span>
+          </div>
+
+          {results.length === 0 ? (
+            <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
+          ) : (
+            <div className="tabs-grid">
+              {results.map((card) => (
+                <TabCard
+                  key={card.id}
+                  card={card}
+                  listName={listNames.get(card.listId)}
+                  onOpen={(row) => void browser.tabs.create({ url: row.url })}
+                  onDelete={(row) => void deleteCard(row.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (detail) {
+      return (
+        <CollectionDetail
+          list={detail}
+          cards={cards}
+          dragging={dragActive}
+          onBack={() => setDetailId(null)}
+          onRename={(name) => void rename(detail, name)}
+          onOpenCard={(card) => void browser.tabs.create({ url: card.url })}
+          onDeleteCard={(card) => void deleteCard(card.id)}
+          onOpenAll={() => void openAll(detail)}
+          onRestore={() => void restoreSession(detail)}
+          onSaveCurrent={() => void saveCurrentTab()}
+          onDelete={() => void removeList(detail)}
+          onDropTab={(tab) => void dropOnDetail(tab)}
+        />
+      );
+    }
+
+    return (
+      <div className="canvas-scroll">
+        <div className="view-head">
+          <div>
+            <h1>{section === 'sessions' ? 'Sesiones' : 'Colecciones'}</h1>
+            <p className="muted">
+              {activeSpace ? `${activeSpace.name} · ` : ''}
+              {lists.length} {section === 'sessions' ? 'sesiones' : 'colecciones'} · {totalTabs} pestañas
+            </p>
+          </div>
+          <div className="view-actions">
+            {creating ? (
+              <form className="inline-create" onSubmit={submitCollection}>
+                <input
+                  autoFocus
+                  value={draftName}
+                  placeholder="Nombre de la colección"
+                  onChange={(event) => setDraftName(event.target.value)}
+                  onBlur={() => {
+                    if (!draftName.trim()) setCreating(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      setDraftName('');
+                      setCreating(false);
+                    }
+                  }}
+                />
+              </form>
+            ) : (
+              <button type="button" className="button" onClick={() => setCreating(true)}>
+                + Nueva colección
+              </button>
+            )}
+            {section === 'sessions' && (
+              <button type="button" className="button ghost" onClick={() => void saveWindow()} disabled={busy}>
+                + Guardar ventana
+              </button>
+            )}
+          </div>
+        </div>
+
+        <CollectionGrid
+          lists={lists}
+          summaries={summaries}
+          kind={section === 'sessions' ? 'session' : 'collection'}
+          dragging={dragActive}
+          onOpen={(list) => setDetailId(list.id)}
+          onDelete={(list) => void removeList(list)}
+          onOpenAll={(list) => void openAll(list)}
+          onRestore={(list) => void restoreSession(list)}
+          onDropTab={(list, tab) => void dropOnList(list, tab)}
+          onCreate={() => (section === 'sessions' ? void saveWindow() : setCreating(true))}
+        />
+      </div>
+    );
+  };
 
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="brand-name">Tabbitat</span>
-        </div>
+    <div className={`shell${dragActive ? ' is-dragging' : ''}`}>
+      <SpaceRail
+        spaces={spaces}
+        spaceId={spaceId}
+        section={section}
+        query={query}
+        collectionCount={spaceCollections.length}
+        sessionCount={spaceSessions.length}
+        busy={busy}
+        onSelectSpace={selectSpace}
+        onCreateSpace={(name) => void addSpace(name)}
+        onSection={(next) => {
+          setSection(next);
+          setDetailId(null);
+          setQuery('');
+        }}
+        onQuery={setQuery}
+        onExport={() => void exportAll()}
+        onImportFile={(file) => void importFile(file)}
+      />
 
-        {spaces.length > 1 && (
-          <div className="space-picker">
-            <label htmlFor="space-select">Espacio</label>
-            <select
-              id="space-select"
-              value={spaceId ?? ''}
-              onChange={(event) => {
-                setSpaceId(event.target.value);
-                setSelectedId(null);
-                setQuery('');
-              }}
-            >
-              {spaces.map((space) => (
-                <option key={space.id} value={space.id}>
-                  {space.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="section-head">
-          <h2>Colecciones</h2>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Nueva colección"
-            onClick={() => setCreating((v) => !v)}
-          >
-            +
-          </button>
-        </div>
-
-        {creating && (
-          <form className="new-list" onSubmit={submitNewList}>
-            <input
-              autoFocus
-              value={newName}
-              placeholder="Nombre de la colección"
-              onChange={(e) => setNewName(e.target.value)}
-              onBlur={() => {
-                if (!newName.trim()) setCreating(false);
-              }}
-            />
-          </form>
-        )}
-
-        <nav className="list-nav">
-          {spaceCollections.map((list) => (
-            <button
-              key={list.id}
-              type="button"
-              className={`list-item${list.id === selectedId && !searching ? ' is-active' : ''}`}
-              onClick={() => {
-                setSelectedId(list.id);
-                setQuery('');
-              }}
-            >
-              <span className="list-name">{list.name}</span>
-              <span className="list-count">{counts[list.id] ?? 0}</span>
-            </button>
-          ))}
-
-          {spaceCollections.length === 0 && <p className="hint">Aún no hay colecciones.</p>}
-        </nav>
-
-        <div className="section-head">
-          <h2>Sesiones</h2>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Guardar la ventana actual como sesión"
-            onClick={() => void captureSession()}
-            disabled={busy}
-          >
-            +
-          </button>
-        </div>
-
-        <nav className="list-nav list-nav-sessions">
-          {spaceSessions.map((list) => (
-            <button
-              key={list.id}
-              type="button"
-              className={`list-item${list.id === selectedId && !searching ? ' is-active' : ''}`}
-              onClick={() => {
-                setSelectedId(list.id);
-                setQuery('');
-              }}
-            >
-              <span className="list-name">{list.name}</span>
-              <span className="list-count">{counts[list.id] ?? 0}</span>
-            </button>
-          ))}
-
-          {spaceSessions.length === 0 && <p className="hint">Guarda una ventana completa.</p>}
-        </nav>
-
-        <div className="sidebar-foot">
-          <span className="dot" />
-          <span>Local · sin cuenta</span>
-        </div>
-
-        <div className="sidebar-tools">
-          <button type="button" onClick={() => void exportAll()}>
-            Exportar
-          </button>
-          <button type="button" onClick={() => fileInput.current?.click()}>
-            Importar
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(event) => void importFile(event)}
-          />
-        </div>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <input
-            className="search"
-            type="search"
-            value={query}
-            placeholder="Buscar en tus pestañas…"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <div className="topbar-actions">
-            <button type="button" onClick={saveCurrentTab} disabled={!selectedId || busy}>
-              Guardar pestaña
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              title="Añade todas las pestañas de esta ventana a la lista seleccionada"
-              onClick={saveWindow}
-              disabled={!selectedId || busy}
-            >
-              Añadir ventana
-            </button>
-          </div>
-        </header>
-
-        {searching ? (
-          <section className="view">
-            <div className="view-head">
-              <div>
-                <h1>Resultados</h1>
-                <p className="muted">
-                  {results.length} {results.length === 1 ? 'pestaña' : 'pestañas'} para “{query.trim()}”
-                </p>
-              </div>
-            </div>
-            {results.length === 0 ? (
-              <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
-            ) : (
-              <div className="grid">
-                {results.map((card) => (
-                  <CardTile key={card.id} card={card} onOpen={openCard} onDelete={removeCard} />
-                ))}
-              </div>
-            )}
-          </section>
-        ) : (
-          <section className="view">
-            <div className="view-head">
-              <div>
-                <h1>{selected?.name ?? 'Tus pestañas'}</h1>
-                <p className="muted">
-                  {selected
-                    ? `${cards.length} ${cards.length === 1 ? 'pestaña' : 'pestañas'}${
-                        isSession ? ' en esta sesión' : ' guardadas'
-                      }`
-                    : 'Crea una colección para empezar'}
-                </p>
-              </div>
-              <div className="view-actions">
-                {selected && isSession && (
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => void restoreSession(selected)}
-                    disabled={cards.length === 0}
-                  >
-                    Restaurar ventana
-                  </button>
-                )}
-                {selected && !isSession && (
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => void openAll(selected)}
-                    disabled={cards.length === 0}
-                  >
-                    Abrir todas
-                  </button>
-                )}
-                {selected && (
-                  <button type="button" className="ghost danger" onClick={() => void removeList(selected)}>
-                    Borrar
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {cards.length === 0 ? (
-              <div className="empty">
-                <p className="empty-title">
-                  {isSession ? 'Esta sesión está vacía' : selected ? 'Esta colección está vacía' : 'Tu hábitat está vacío'}
-                </p>
-                <p className="empty-text">
-                  {isSession
-                    ? 'Guarda la ventana actual con el + de “Sesiones”.'
-                    : selected
-                      ? 'Usa “Guardar pestaña” o “Añadir ventana” para llenarla.'
-                      : 'Crea una colección con el botón + del panel izquierdo.'}
-                </p>
-              </div>
-            ) : (
-              <div className="grid">
-                {cards.map((card) => (
-                  <CardTile key={card.id} card={card} onOpen={openCard} onDelete={removeCard} />
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+      <main className="canvas">
+        {renderCanvas()}
       </main>
+
+      <OpenTabsPanel
+        currentWindowId={currentWindowId}
+        busy={busy}
+        onDragState={setDragActive}
+        onSaveWindow={() => void saveWindow()}
+      />
 
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
-}
-
-function CardTile({
-  card,
-  onOpen,
-  onDelete,
-}: {
-  card: Card;
-  onOpen: (card: Card) => void;
-  onDelete: (card: Card) => void;
-}) {
-  return (
-    <div
-      className="card"
-      role="link"
-      tabIndex={0}
-      onClick={() => onOpen(card)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onOpen(card);
-        }
-      }}
-    >
-      <Favicon card={card} />
-      <div className="card-text">
-        <span className="card-title">{cardTitle(card)}</span>
-        <span className="card-host">{hostOf(card.url)}</span>
-      </div>
-      <button
-        type="button"
-        className="card-del"
-        title="Quitar de la lista"
-        onClick={(event) => {
-          event.stopPropagation();
-          onDelete(card);
-        }}
-      >
-        ×
-      </button>
-    </div>
-  );
-}
-
-function Favicon({ card }: { card: Card }) {
-  const [failed, setFailed] = useState(false);
-  const host = hostOf(card.url);
-
-  if (card.favIconUrl && !failed) {
-    return <img className="favicon" src={card.favIconUrl} alt="" onError={() => setFailed(true)} />;
-  }
-
-  return (
-    <span className="favicon favicon-fallback" style={{ background: colorFor(host || cardTitle(card)) }}>
-      {initialOf(host || cardTitle(card))}
-    </span>
-  );
-}
-
-/** Color estable derivado del dominio, para el avatar de respaldo. */
-function colorFor(seed: string): string {
-  let hue = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    hue = (hue * 31 + seed.charCodeAt(i)) % 360;
-  }
-  return `hsl(${hue} 62% 46%)`;
 }
