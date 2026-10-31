@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Card, TabList } from '@/db/types';
-import { getDragTab, hasDragTab, type DragTab } from '@/lib/drag';
+import { getDragCard, getDragTab, hasDragCard, hasDragTab, setDragCard, type DragTab } from '@/lib/drag';
 import { TabCard } from './TabCard';
 
 interface Props {
@@ -20,6 +20,7 @@ interface Props {
   onSort: () => void;
   onDelete: () => void;
   onDropTab: (tab: DragTab) => void;
+  onDropCard: (cardId: string, index: number) => void;
 }
 
 /**
@@ -42,12 +43,14 @@ export function CollectionSection({
   onSort,
   onDelete,
   onDropTab,
+  onDropCard,
 }: Props) {
   const isSession = list.kind === 'session';
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(list.name);
   const [over, setOver] = useState(false);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
   const tools = useRef<HTMLDivElement>(null);
 
   // Cerrar el menú al hacer clic fuera.
@@ -77,21 +80,32 @@ export function CollectionSection({
     event.preventDefault();
     event.stopPropagation();
     setOver(false);
+    setDropIndex(null);
+
     const tab = getDragTab(event);
-    if (tab) onDropTab(tab);
+    if (tab) {
+      onDropTab(tab);
+      return;
+    }
+
+    const card = getDragCard(event);
+    if (card) onDropCard(card.id, cards.length);
   };
 
   return (
     <section
       className={`collection${over ? ' is-over' : ''}${expanded ? ' is-open' : ''}`}
       onDragOver={(event) => {
-        if (!hasDragTab(event)) return;
+        if (!hasDragTab(event) && !hasDragCard(event)) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = 'copy';
+        event.dataTransfer.dropEffect = hasDragCard(event) ? 'move' : 'copy';
         if (!over) setOver(true);
       }}
       onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+          setOver(false);
+          setDropIndex(null);
+        }
       }}
       onDrop={handleDrop}
     >
@@ -211,8 +225,37 @@ export function CollectionSection({
             <p className="empty-small">Vacía. Arrastra pestañas desde el panel derecho.</p>
           ) : (
             <div className="tabs-grid">
-              {cards.map((card) => (
-                <TabCard key={card.id} card={card} onOpen={onOpenCard} onDelete={onDeleteCard} onEdit={onEditCard} />
+              {cards.map((card, index) => (
+                <div
+                  key={card.id}
+                  className={`tab-slot${dropIndex === index ? ' is-drop-before' : ''}`}
+                  onDragOver={(event) => {
+                    if (!hasDragCard(event)) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = 'move';
+                    if (dropIndex !== index) setDropIndex(index);
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropIndex(null);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const moved = getDragCard(event);
+                    setDropIndex(null);
+                    setOver(false);
+                    if (moved) onDropCard(moved.id, index);
+                  }}
+                >
+                  <TabCard
+                    card={card}
+                    onDragStart={(event, target) => setDragCard(event, { id: target.id, listId: list.id })}
+                    onOpen={onOpenCard}
+                    onDelete={onDeleteCard}
+                    onEdit={onEditCard}
+                  />
+                </div>
               ))}
             </div>
           )}

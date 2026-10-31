@@ -9,11 +9,18 @@
 import type { DragEvent } from 'react';
 
 export const TAB_MIME = 'application/x-tabbitat-tab';
+export const CARD_MIME = 'application/x-tabbitat-card';
 
 export interface DragTab {
   url: string;
   title: string;
   favIconUrl: string | null;
+}
+
+/** Pestaña ya guardada que se mueve entre colecciones. */
+export interface DragCard {
+  id: string;
+  listId: string;
 }
 
 export function setDragTab(event: DragEvent, tab: DragTab): void {
@@ -22,12 +29,21 @@ export function setDragTab(event: DragEvent, tab: DragTab): void {
   event.dataTransfer.effectAllowed = 'copy';
 }
 
+export function setDragCard(event: DragEvent, card: DragCard): void {
+  event.dataTransfer.setData(CARD_MIME, JSON.stringify(card));
+  event.dataTransfer.effectAllowed = 'move';
+}
+
 /**
  * En `dragover` no se puede leer el contenido, solo los tipos. Eso basta para
  * saber si vale la pena resaltar la zona de destino.
  */
 export function hasDragTab(event: DragEvent): boolean {
   return Array.from(event.dataTransfer.types).includes(TAB_MIME);
+}
+
+export function hasDragCard(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer.types).includes(CARD_MIME);
 }
 
 export function getDragTab(event: DragEvent): DragTab | null {
@@ -42,6 +58,19 @@ export function getDragTab(event: DragEvent): DragTab | null {
       title: typeof data.title === 'string' ? data.title : data.url,
       favIconUrl: typeof data.favIconUrl === 'string' ? data.favIconUrl : null,
     };
+  } catch {
+    return null;
+  }
+}
+
+export function getDragCard(event: DragEvent): DragCard | null {
+  const raw = event.dataTransfer.getData(CARD_MIME);
+  if (!raw) return null;
+
+  try {
+    const data = JSON.parse(raw) as Partial<DragCard>;
+    if (typeof data.id !== 'string' || typeof data.listId !== 'string') return null;
+    return { id: data.id, listId: data.listId };
   } catch {
     return null;
   }

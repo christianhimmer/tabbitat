@@ -13,6 +13,7 @@ import {
   listCards,
   listLists,
   listSessions,
+  moveCard,
   searchCards,
   sessionUrls,
   sortListByTitle,
@@ -193,8 +194,7 @@ describe('agrupación y orden', () => {
     expect(grouped[b.id]).toHaveLength(1);
   });
 
-  it('ordena alfabéticamente por el título visible', async () => {
-    const space = await ensureDefaultSpace();
+  it('ordena alfabéticamente por el título visible', async () => {    const space = await ensureDefaultSpace();
     const list = await createList(space.id, 'Desordenada');
     await addCards(list.id, [
       { url: 'https://c.com', title: 'Charlie' },
@@ -207,6 +207,64 @@ describe('agrupación y orden', () => {
     const rows = await listCards(list.id);
     expect(rows.map((card) => card.title)).toEqual(['Alfa', 'Bravo', 'Charlie']);
     expect(rows.map((card) => card.position)).toEqual([POSITION_STEP, POSITION_STEP * 2, POSITION_STEP * 3]);
+  });
+});
+
+describe('mover y reordenar tarjetas', () => {
+  it('mueve una tarjeta al final de otra colección', async () => {
+    const space = await ensureDefaultSpace();
+    const a = await createList(space.id, 'A');
+    const b = await createList(space.id, 'B');
+    await addCards(a.id, [{ url: 'https://a1.com' }, { url: 'https://a2.com' }]);
+    await addCards(b.id, [{ url: 'https://b1.com' }]);
+
+    const [first] = await listCards(a.id);
+    await moveCard(first!.id, b.id, 1);
+
+    expect((await listCards(a.id)).map((card) => card.url)).toEqual(['https://a2.com']);
+    expect((await listCards(b.id)).map((card) => card.url)).toEqual(['https://b1.com', 'https://a1.com']);
+  });
+
+  it('reordena dentro de la misma colección', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'A');
+    await addCards(list.id, [
+      { url: 'https://1.com' },
+      { url: 'https://2.com' },
+      { url: 'https://3.com' },
+    ]);
+
+    const cards = await listCards(list.id);
+    await moveCard(cards[0]!.id, list.id, 2);
+
+    expect((await listCards(list.id)).map((card) => card.url)).toEqual([
+      'https://2.com',
+      'https://3.com',
+      'https://1.com',
+    ]);
+  });
+
+  it('inserta al principio y renumera posiciones sin huecos', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'A');
+    await addCards(list.id, [{ url: 'https://1.com' }, { url: 'https://2.com' }]);
+
+    const cards = await listCards(list.id);
+    await moveCard(cards[1]!.id, list.id, 0);
+
+    const rows = await listCards(list.id);
+    expect(rows.map((card) => card.url)).toEqual(['https://2.com', 'https://1.com']);
+    expect(rows.map((card) => card.position)).toEqual([POSITION_STEP, POSITION_STEP * 2]);
+  });
+
+  it('ignora una tarjeta inexistente sin romper el orden', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'A');
+    await addCards(list.id, [{ url: 'https://1.com' }]);
+
+    await moveCard('no-existe', list.id, 0);
+
+    expect(await listCards(list.id)).toHaveLength(1);
   });
 });
 

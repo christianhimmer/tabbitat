@@ -13,6 +13,7 @@ import {
   listLists,
   listSessions,
   listSpaces,
+  moveCard,
   renameList,
   searchCards,
   sessionUrls,
@@ -184,6 +185,15 @@ export default function App() {
   const dropOnList = async (list: TabList, tab: DragTab) => {
     setDragActive(false);
     await saveTab(list.id, tab);
+  };
+
+  /** Mueve o reordena una tarjeta ya guardada. */
+  const dropCardOn = async (cardId: string, targetList: TabList, index: number) => {
+    const source = Object.values(grouped).find((cards) => cards.some((card) => card.id === cardId));
+    const from = source?.[0]?.listId ?? null;
+
+    await moveCard(cardId, targetList.id, index);
+    setToast(from === targetList.id ? 'Pestaña reordenada' : `Movida a ${targetList.name}`);
   };
 
   const saveCurrentInto = async (list: TabList) => {
@@ -493,6 +503,7 @@ export default function App() {
                   onSort={() => void sortList(list)}
                   onDelete={() => void removeList(list)}
                   onDropTab={(tab) => void dropOnList(list, tab)}
+                  onDropCard={(cardId, index) => void dropCardOn(cardId, list, index)}
                 />
               ))}
             </div>

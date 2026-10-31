@@ -240,6 +240,44 @@ export async function updateCard(
   await db.cards.update(id, { ...changes, ...touch() });
 }
 
+/**
+ * Mueve una tarjeta a otra lista, o la reordena dentro de la misma.
+ * `targetIndex` es la posición entre las tarjetas vivas del destino.
+ */
+export async function moveCard(
+  cardId: string,
+  targetListId: string,
+  targetIndex: number,
+): Promise<void> {
+  await db.transaction('rw', db.cards, db.lists, async () => {
+    const card = await db.cards.get(cardId);
+    const list = await db.lists.get(targetListId);
+    if (!card || !list || card.deletedAt !== null) return;
+
+    const siblings = (await db.cards.where('listId').equals(targetListId).toArray())
+      .filter((row) => row.deletedAt === null && row.id !== cardId)
+      .sort((a, b) => a.position - b.position);
+
+    const index = Math.max(0, Math.min(targetIndex, siblings.length));
+    siblings.splice(index, 0, card);
+
+    let position = POSITION_STEP;
+    for (const row of siblings) {
+      const changes: Partial<Card> = {};
+      if (row.position !== position) changes.position = position;
+      if (row.id === cardId) {
+        changes.listId = targetListId;
+        changes.spaceId = list.spaceId;
+      }
+
+      if (Object.keys(changes).length > 0) {
+        await db.cards.update(row.id, { ...changes, ...touch() });
+      }
+      position += POSITION_STEP;
+    }
+  });
+}
+
 /** Cantidad de tarjetas vivas por colección, para los contadores del sidebar. */
 export async function countCardsByList(spaceId: string): Promise<Record<string, number>> {
   const rows = await db.cards.where('spaceId').equals(spaceId).toArray();
