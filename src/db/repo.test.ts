@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from './db';
+import {
+  addCards,
+  countCardsByList,
+  createList,
+  createSession,
+  deleteCard,
+  deleteList,
+  ensureDefaultSpace,
+  listCards,
+  listLists,
+  listSessions,
+  searchCards,
+  sessionUrls,
+  updateCard,
+} from './repo';
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+});
+
+describe('espacios', () => {
+  it('crea el espacio personal una sola vez', async () => {
+    const first = await ensureDefaultSpace();
+    const second = await ensureDefaultSpace();
+
+    expect(first.id).toBe(second.id);
+    expect(first.kind).toBe('personal');
+    expect(first.name).toBe('Personal');
+    expect(await db.spaces.count()).toBe(1);
+  });
+});
+
+describe('colecciones', () => {
+  it('ordena por posición y respeta el tipo', async () => {
+    const space = await ensureDefaultSpace();
+    const a = await createList(space.id, 'Trabajo');
+    const b = await createList(space.id, 'Lectura');
+
+    const collections = await listLists(space.id);
+    expect(collections.map((l) => l.name)).toEqual(['Trabajo', 'Lectura']);
+    expect(a.position).toBeLessThan(b.position);
+    expect(await listSessions(space.id)).toEqual([]);
+  });
+
+  it('ignora nombres vacíos y usa "Sin título"', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, '   ');
+    expect(list.name).toBe('Sin título');
+  });
+});
+
+describe('tarjetas', () => {
+  it('deduplica por URL normalizada (hash y barra final)', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Dev');
+
+    const first = await addCards(list.id, [{ url: 'https://example.com/a/' }]);
+    const second = await addCards(list.id, [
+      { url: 'https://example.com/a#seccion' },
+      { url: 'https://example.com/a' },
+      { url: 'https://example.com/b' },
+    ]);
+
+    expect(first).toEqual({ added: 1, skipped: 0 });
+    expect(second).toEqual({ added: 1, skipped: 2 });
+    expect(await listCards(list.id)).toHaveLength(2);
+  });
+
+  it('conserva repetidas cuando se pide explícitamente (sesiones)', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Snapshot', 'session');
+
+    const { added } = await addCards(
+      list.id,
+      [{ url: 'https://example.com' }, { url: 'https://example.com' }],
+      { allowDuplicates: true },
+    );
+
+    expect(added).toBe(2);
+    expect(await listCards(list.id)).toHaveLength(2);
+  });
+
+  it('usa la URL como título de respaldo y guarda el favicon', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Dev');
+    await addCards(list.id, [{ url: 'https://example.com', favIconUrl: 'https://example.com/f.ico' }]);
+
+    const [card] = await listCards(list.id);
+    expect(card?.title).toBe('https://example.com');
+    expect(card?.favIconUrl).toBe('https://example.com/f.ico');
+  });
+
+  it('borra con tombstone, sin eliminar la fila', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Dev');
+    await addCards(list.id, [{ url: 'https://example.com' }]);
+
+    const [card] = await listCards(list.id);
+    await deleteCard(card!.id);
+
+    expect(await listCards(list.id)).toHaveLength(0);
+    const raw = await db.cards.get(card!.id);
+    expect(raw?.deletedAt).toBeTypeOf('number');
+  });
+
+  it('actualiza título propio y nota', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Dev');
+    await addCards(list.id, [{ url: 'https://example.com', title: 'Original' }]);
+
+    const [card] = await listCards(list.id);
+    await updateCard(card!.id, { customTitle: 'Mío', note: 'leer luego' });
+
+    const [updated] = await listCards(list.id);
+    expect(updated?.customTitle).toBe('Mío');
+    expect(updated?.title).toBe('Original');
+    expect(updated?.note).toBe('leer luego');
+  });
+
+  it('cuenta solo tarjetas vivas por lista', async () => {
+    const space = await ensureDefaultSpace();
+    const a = await createList(space.id, 'A');
+    const b = await createList(space.id, 'B');
+    await addCards(a.id, [{ url: 'https://a.com' }, { url: 'https://b.com' }]);
+    await addCards(b.id, [{ url: 'https://c.com' }]);
+
+    const [card] = await listCards(a.id);
+    await deleteCard(card!.id);
+
+    expect(await countCardsByList(space.id)).toEqual({ [a.id]: 1, [b.id]: 1 });
+  });
+});
+
+describe('borrado de colección', () => {
+  it('marca en cascada la lista y sus tarjetas', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Dev');
+    await addCards(list.id, [{ url: 'https://a.com' }, { url: 'https://b.com' }]);
+    const ids = (await listCards(list.id)).map((c) => c.id);
+
+    await deleteList(list.id);
+
+    expect(await listLists(space.id)).toHaveLength(0);
+    for (const id of ids) {
+      const raw = await db.cards.get(id);
+      expect(raw?.deletedAt).toBeTypeOf('number');
+    }
+  });
+});
+
+describe('sesiones', () => {
+  it('guarda la ventana en orden y con repetidas', async () => {
+    const space = await ensureDefaultSpace();
+    const inputs = [
+      { url: 'https://uno.com', title: 'Uno' },
+      { url: 'https://dos.com', title: 'Dos' },
+      { url: 'https://uno.com', title: 'Uno otra vez' },
+    ];
+
+    const { list, added } = await createSession(space.id, 'Ventana · prueba', inputs);
+
+    expect(list.kind).toBe('session');
+    expect(added).toBe(3);
+    expect(await listSessions(space.id)).toHaveLength(1);
+    expect(await listLists(space.id)).toHaveLength(0);
+    expect(await sessionUrls(list.id)).toEqual([
+      'https://uno.com',
+      'https://dos.com',
+      'https://uno.com',
+    ]);
+  });
+});
+
+describe('búsqueda', () => {
+  it('exige todos los tokens y mira título, URL y nota', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Dev');
+    await addCards(list.id, [
+      { url: 'https://react.dev/learn', title: 'React docs' },
+      { url: 'https://vite.dev', title: 'Vite' },
+    ]);
+
+    const cards = await listCards(list.id);
+    const vite = cards.find((c) => c.url.includes('vite'));
+    await updateCard(vite!.id, { note: 'comparar con webpack' });
+
+    expect((await searchCards(space.id, 'react')).map((c) => c.title)).toEqual(['React docs']);
+    expect((await searchCards(space.id, 'REACT learn')).map((c) => c.title)).toEqual(['React docs']);
+    expect((await searchCards(space.id, 'webpack')).map((c) => c.title)).toEqual(['Vite']);
+    expect(await searchCards(space.id, 'react webpack')).toEqual([]);
+    expect(await searchCards(space.id, '   ')).toEqual([]);
+  });
+});

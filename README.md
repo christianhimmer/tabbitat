@@ -5,8 +5,9 @@ colecciones, guarda y restaura sesiones completas, y encuéntralo todo al instan
 
 Sin cuenta. Sin límite de pestañas. Sin telemetría.
 
-> Estado: **fase 0/1 — scaffold funcional**. Ya corre en Chrome: crea colecciones,
-> guarda la pestaña actual o la ventana completa, y abre o elimina tarjetas.
+> Estado: **fase 1 en curso**. Ya corre en Chrome: colecciones, sesiones
+> (guardar y restaurar ventanas completas), búsqueda, y exportación/importación
+> en JSON. 21 tests del modelo de datos.
 
 ## Por qué existe
 
@@ -47,6 +48,13 @@ Empaquetar para la Chrome Web Store:
 npm run zip
 ```
 
+Tests del modelo de datos (sin navegador, con `fake-indexeddb`):
+
+```bash
+npm test             # una pasada
+npm run test:watch   # en desarrollo
+```
+
 ## Estructura
 
 ```
@@ -58,8 +66,11 @@ src/
 ├── db/
 │   ├── types.ts          modelo de datos (Space, TabList, Card, Label)
 │   ├── db.ts             esquema Dexie / IndexedDB
-│   └── repo.ts           toda la escritura pasa por aquí
-└── lib/                  ids, utilidades de URL
+│   ├── repo.ts           toda la escritura pasa por aquí
+│   ├── backup.ts         exportar / importar JSON
+│   └── *.test.ts         tests del repositorio y del respaldo
+├── lib/                  ids, utilidades de URL
+└── test/                 setup de tests (IndexedDB en memoria)
 ```
 
 ### Modelo de datos en una línea
@@ -75,12 +86,25 @@ lo contempla para no tener que migrar después.
 Cada entidad lleva `updatedAt` + `rev` y se borra con *tombstone* (`deletedAt`),
 nunca con un `DELETE` físico: es lo que permite sincronizar sin perder datos.
 
+### Respaldo
+
+`Exportar` descarga un único JSON con todos los espacios, colecciones, sesiones,
+pestañas y etiquetas. Las etiquetas viajan **por nombre**, no por id, así el
+archivo sirve entre equipos y sobrevive a un borrado de la base.
+
+`Importar` es **aditivo**, nunca destructivo:
+
+- reutiliza la lista que tenga el mismo nombre y tipo; si no existe, la crea;
+- salta las URLs que ya estén en la lista destino;
+- en sesiones conserva las pestañas repetidas del propio archivo, porque una
+  ventana real puede tener dos pestañas iguales.
+
 ## Roadmap
 
 | Fase | Contenido |
 |---|---|
 | 0 | Nombre, licencia, scaffold, docs ✅ |
-| 1 | Newtab, colecciones, guardar/restaurar sesión, búsqueda, import/export |
+| 1 | Newtab, colecciones, guardar/restaurar sesión, búsqueda, import/export (falta drag & drop) |
 | 2 | Etiquetas, notas, deduplicación, modo oscuro, omnibox, panel lateral |
 | 3 | Servidor Docker: cuentas, espacios compartidos, invitaciones, sync |
 | 4 | Colecciones públicas, Next/to-do, roles finos |

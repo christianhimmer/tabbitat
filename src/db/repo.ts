@@ -14,7 +14,7 @@ export const POSITION_STEP = 1000;
 const DEFAULT_SPACE_NAME = 'Personal';
 
 /** Campos base de una entidad nueva. */
-function base() {
+export function base() {
   const now = Date.now();
   return { id: newId(), createdAt: now, updatedAt: now, rev: newId(), deletedAt: null };
 }
@@ -114,6 +114,34 @@ export async function deleteList(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Sesiones (fotos de una ventana)
+// ---------------------------------------------------------------------------
+
+/**
+ * Guarda la ventana actual como sesión: una lista `kind: 'session'` con las
+ * pestañas en el mismo orden en que estaban. Las URLs repetidas se conservan.
+ */
+export async function createSession(
+  spaceId: string,
+  name: string,
+  inputs: ReadonlyArray<CardInput>,
+): Promise<{ list: TabList; added: number }> {
+  const list = await createList(spaceId, name, 'session');
+  const { added } = await addCards(list.id, inputs, { allowDuplicates: true });
+  return { list, added };
+}
+
+export async function listSessions(spaceId: string): Promise<TabList[]> {
+  return listLists(spaceId, 'session');
+}
+
+/** URLs de una sesión, en orden, listas para `browser.windows.create`. */
+export async function sessionUrls(listId: string): Promise<string[]> {
+  const rows = await listCards(listId);
+  return rows.map((card) => card.url);
+}
+
+// ---------------------------------------------------------------------------
 // Tarjetas
 // ---------------------------------------------------------------------------
 
@@ -123,17 +151,28 @@ export interface CardInput {
   favIconUrl?: string | null;
 }
 
+export interface AddCardsOptions {
+  /**
+   * Las sesiones son fotos de una ventana: dos pestañas con la misma URL son
+   * dos pestañas reales y deben conservarse. Las colecciones sí deduplican.
+   */
+  allowDuplicates?: boolean;
+}
+
 /** Agrega tarjetas saltando duplicados exactos dentro de la misma colección. */
 export async function addCards(
   listId: string,
   inputs: ReadonlyArray<CardInput>,
+  options: AddCardsOptions = {},
 ): Promise<{ added: number; skipped: number }> {
   const list = await db.lists.get(listId);
   if (!list) return { added: 0, skipped: 0 };
 
   const existing = await db.cards.where('listId').equals(listId).toArray();
   const seen = new Set(
-    existing.filter((c) => c.deletedAt === null).map((c) => urlKey(c.url)),
+    options.allowDuplicates
+      ? []
+      : existing.filter((c) => c.deletedAt === null).map((c) => urlKey(c.url)),
   );
 
   const rows: Card[] = [];
@@ -146,7 +185,7 @@ export async function addCards(
       skipped += 1;
       continue;
     }
-    seen.add(key);
+    if (!options.allowDuplicates) seen.add(key);
     position += POSITION_STEP;
     rows.push({
       ...base(),

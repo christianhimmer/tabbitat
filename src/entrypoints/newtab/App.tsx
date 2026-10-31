@@ -1,23 +1,38 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { browser } from 'wxt/browser';
 import {
   addCards,
   countCardsByList,
   createList,
+  createSession,
   deleteCard,
   deleteList,
   ensureDefaultSpace,
   listCards,
   listLists,
+  listSessions,
   searchCards,
+  sessionUrls,
 } from '@/db/repo';
+import { exportFileName, exportToJson, importExport, parseExport } from '@/db/backup';
 import { cardTitle, type Card, type TabList } from '@/db/types';
 import { hostOf, initialOf, isSavableUrl } from '@/lib/url';
 
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
 const EMPTY_COUNTS: Record<string, number> = {};
+
+/** "Ventana · 31 oct, 12:54" */
+function sessionName(date = new Date()): string {
+  const stamp = new Intl.DateTimeFormat('es', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+  return `Ventana · ${stamp}`;
+}
 
 export default function App() {
   const [spaceId, setSpaceId] = useState<string | null>(null);
@@ -27,14 +42,21 @@ export default function App() {
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   // Espacio personal: se crea la primera vez y queda estable.
   useEffect(() => {
     void ensureDefaultSpace().then((space) => setSpaceId(space.id));
   }, []);
 
-  const lists = useLiveQuery(
+  const collections = useLiveQuery(
     () => (spaceId ? listLists(spaceId) : Promise.resolve(EMPTY_LISTS)),
+    [spaceId],
+    EMPTY_LISTS,
+  );
+
+  const sessions = useLiveQuery(
+    () => (spaceId ? listSessions(spaceId) : Promise.resolve(EMPTY_LISTS)),
     [spaceId],
     EMPTY_LISTS,
   );
@@ -46,12 +68,12 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!selectedId && lists.length > 0) setSelectedId(lists[0]!.id);
-  }, [lists, selectedId]);
+    if (!selectedId && collections.length > 0) setSelectedId(collections[0]!.id);
+  }, [collections, selectedId]);
 
   const selected = useMemo(
-    () => lists.find((list) => list.id === selectedId) ?? null,
-    [lists, selectedId],
+    () => [...collections, ...sessions].find((list) => list.id === selectedId) ?? null,
+    [collections, sessions, selectedId],
   );
 
   const cards = useLiveQuery(
@@ -111,6 +133,39 @@ export default function App() {
     }
   }, [selectedId]);
 
+  const captureSession = useCallback(async () => {
+    if (!spaceId) return;
+    setBusy(true);
+    try {
+      const tabs = await browser.tabs.query({ currentWindow: true });
+      const inputs = tabs.flatMap((tab) =>
+        isSavableUrl(tab.url)
+          ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
+          : [],
+      );
+      if (inputs.length === 0) {
+        setToast('No hay pestañas web en esta ventana');
+        return;
+      }
+      const { list, added } = await createSession(spaceId, sessionName(), inputs);
+      setQuery('');
+      setSelectedId(list.id);
+      setToast(`Sesión guardada · ${added} pestañas`);
+    } finally {
+      setBusy(false);
+    }
+  }, [spaceId]);
+
+  const restoreSession = async (list: TabList) => {
+    const urls = await sessionUrls(list.id);
+    if (urls.length === 0) {
+      setToast('Esta sesión está vacía');
+      return;
+    }
+    await browser.windows.create({ url: urls });
+    setToast(`Sesión restaurada · ${urls.length} pestañas`);
+  };
+
   const submitNewList = async (event: FormEvent) => {
     event.preventDefault();
     if (!spaceId) return;
@@ -145,10 +200,44 @@ export default function App() {
     if (!ok) return;
     await deleteList(list.id);
     setSelectedId(null);
-    setToast('Colección borrada');
+    setToast(list.kind === 'session' ? 'Sesión borrada' : 'Colección borrada');
+  };
+
+  const exportAll = async () => {
+    try {
+      const json = await exportToJson();
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = exportFileName();
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setToast('Respaldo descargado');
+    } catch {
+      setToast('No se pudo exportar');
+    }
+  };
+
+  const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !spaceId) return;
+    setBusy(true);
+    try {
+      const parsed = parseExport(await file.text());
+      const result = await importExport(spaceId, parsed);
+      setToast(
+        `Importado: ${result.cardsAdded} pestañas · ${result.listsCreated} listas nuevas · ${result.cardsSkipped} repetidas`,
+      );
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'No se pudo importar');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const searching = query.trim().length > 0;
+  const isSession = selected?.kind === 'session';
 
   return (
     <div className="app">
@@ -189,7 +278,7 @@ export default function App() {
         )}
 
         <nav className="list-nav">
-          {lists.map((list) => (
+          {collections.map((list) => (
             <button
               key={list.id}
               type="button"
@@ -204,12 +293,60 @@ export default function App() {
             </button>
           ))}
 
-          {lists.length === 0 && <p className="hint">Aún no hay colecciones.</p>}
+          {collections.length === 0 && <p className="hint">Aún no hay colecciones.</p>}
+        </nav>
+
+        <div className="section-head">
+          <h2>Sesiones</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Guardar la ventana actual como sesión"
+            onClick={() => void captureSession()}
+            disabled={busy}
+          >
+            +
+          </button>
+        </div>
+
+        <nav className="list-nav list-nav-sessions">
+          {sessions.map((list) => (
+            <button
+              key={list.id}
+              type="button"
+              className={`list-item${list.id === selectedId && !searching ? ' is-active' : ''}`}
+              onClick={() => {
+                setSelectedId(list.id);
+                setQuery('');
+              }}
+            >
+              <span className="list-name">{list.name}</span>
+              <span className="list-count">{counts[list.id] ?? 0}</span>
+            </button>
+          ))}
+
+          {sessions.length === 0 && <p className="hint">Guarda una ventana completa.</p>}
         </nav>
 
         <div className="sidebar-foot">
           <span className="dot" />
           <span>Local · sin cuenta</span>
+        </div>
+
+        <div className="sidebar-tools">
+          <button type="button" onClick={() => void exportAll()}>
+            Exportar
+          </button>
+          <button type="button" onClick={() => fileInput.current?.click()}>
+            Importar
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(event) => void importFile(event)}
+          />
         </div>
       </aside>
 
@@ -226,8 +363,14 @@ export default function App() {
             <button type="button" onClick={saveCurrentTab} disabled={!selectedId || busy}>
               Guardar pestaña
             </button>
-            <button type="button" className="ghost" onClick={saveWindow} disabled={!selectedId || busy}>
-              Guardar ventana
+            <button
+              type="button"
+              className="ghost"
+              title="Añade todas las pestañas de esta ventana a la lista seleccionada"
+              onClick={saveWindow}
+              disabled={!selectedId || busy}
+            >
+              Añadir ventana
             </button>
           </div>
         </header>
@@ -259,12 +402,24 @@ export default function App() {
                 <h1>{selected?.name ?? 'Tus pestañas'}</h1>
                 <p className="muted">
                   {selected
-                    ? `${cards.length} ${cards.length === 1 ? 'pestaña guardada' : 'pestañas guardadas'}`
+                    ? `${cards.length} ${cards.length === 1 ? 'pestaña' : 'pestañas'}${
+                        isSession ? ' en esta sesión' : ' guardadas'
+                      }`
                     : 'Crea una colección para empezar'}
                 </p>
               </div>
               <div className="view-actions">
-                {selected && (
+                {selected && isSession && (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => void restoreSession(selected)}
+                    disabled={cards.length === 0}
+                  >
+                    Restaurar ventana
+                  </button>
+                )}
+                {selected && !isSession && (
                   <button
                     type="button"
                     className="ghost"
@@ -285,12 +440,14 @@ export default function App() {
             {cards.length === 0 ? (
               <div className="empty">
                 <p className="empty-title">
-                  {selected ? 'Esta colección está vacía' : 'Tu hábitat está vacío'}
+                  {isSession ? 'Esta sesión está vacía' : selected ? 'Esta colección está vacía' : 'Tu hábitat está vacío'}
                 </p>
                 <p className="empty-text">
-                  {selected
-                    ? 'Usa “Guardar pestaña” o “Guardar ventana” para llenarla.'
-                    : 'Crea una colección con el botón + del panel izquierdo.'}
+                  {isSession
+                    ? 'Guarda la ventana actual con el + de “Sesiones”.'
+                    : selected
+                      ? 'Usa “Guardar pestaña” o “Añadir ventana” para llenarla.'
+                      : 'Crea una colección con el botón + del panel izquierdo.'}
                 </p>
               </div>
             ) : (
@@ -339,7 +496,7 @@ function CardTile({
       <button
         type="button"
         className="card-del"
-        title="Quitar de la colección"
+        title="Quitar de la lista"
         onClick={(event) => {
           event.stopPropagation();
           onDelete(card);
