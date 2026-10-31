@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
 import {
+  POSITION_STEP,
   addCards,
+  cardsByList,
   countCardsByList,
   createList,
   createSession,
@@ -13,6 +15,7 @@ import {
   listSessions,
   searchCards,
   sessionUrls,
+  sortListByTitle,
   updateCard,
 } from './repo';
 
@@ -174,8 +177,40 @@ describe('sesiones', () => {
   });
 });
 
-describe('búsqueda', () => {
-  it('exige todos los tokens y mira título, URL y nota', async () => {
+describe('agrupación y orden', () => {
+  it('agrupa las tarjetas por lista y excluye las borradas', async () => {
+    const space = await ensureDefaultSpace();
+    const a = await createList(space.id, 'A');
+    const b = await createList(space.id, 'B');
+    await addCards(a.id, [{ url: 'https://a1.com' }, { url: 'https://a2.com' }]);
+    await addCards(b.id, [{ url: 'https://b1.com' }]);
+
+    const [first] = await listCards(a.id);
+    await deleteCard(first!.id);
+
+    const grouped = await cardsByList(space.id);
+    expect(grouped[a.id]).toHaveLength(1);
+    expect(grouped[b.id]).toHaveLength(1);
+  });
+
+  it('ordena alfabéticamente por el título visible', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Desordenada');
+    await addCards(list.id, [
+      { url: 'https://c.com', title: 'Charlie' },
+      { url: 'https://a.com', title: 'Alfa' },
+      { url: 'https://b.com', title: 'Bravo' },
+    ]);
+
+    await sortListByTitle(list.id);
+
+    const rows = await listCards(list.id);
+    expect(rows.map((card) => card.title)).toEqual(['Alfa', 'Bravo', 'Charlie']);
+    expect(rows.map((card) => card.position)).toEqual([POSITION_STEP, POSITION_STEP * 2, POSITION_STEP * 3]);
+  });
+});
+
+describe('búsqueda', () => {  it('exige todos los tokens y mira título, URL y nota', async () => {
     const space = await ensureDefaultSpace();
     const list = await createList(space.id, 'Dev');
     await addCards(list.id, [

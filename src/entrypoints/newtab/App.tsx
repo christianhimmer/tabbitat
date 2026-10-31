@@ -3,21 +3,20 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { browser } from 'wxt/browser';
 import {
   addCards,
+  cardsByList,
   createList,
   createSession,
   createSpace,
   deleteCard,
   deleteList,
   ensureDefaultSpace,
-  listCards,
   listLists,
   listSessions,
   listSpaces,
   renameList,
   searchCards,
   sessionUrls,
-  summarizeLists,
-  type ListSummary,
+  sortListByTitle,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
 import { importAnyFile } from '@/db/toby';
@@ -25,15 +24,14 @@ import type { Card, Space, TabList } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { isSavableUrl } from '@/lib/url';
 import { SpaceRail, type Section } from './components/SpaceRail';
-import { CollectionGrid } from './components/CollectionGrid';
-import { CollectionDetail } from './components/CollectionDetail';
+import { CollectionSection } from './components/CollectionSection';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
 import { useCurrentWindowId } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
-const EMPTY_SUMMARY: Record<string, ListSummary> = {};
+const EMPTY_GROUPED: Record<string, Card[]> = {};
 const EMPTY_SPACES: Space[] = [];
 
 /** "Ventana · 31 oct, 12:54" */
@@ -50,7 +48,7 @@ function sessionName(date = new Date()): string {
 export default function App() {
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('collections');
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
@@ -78,10 +76,10 @@ export default function App() {
     EMPTY_LISTS,
   );
 
-  const summaries = useLiveQuery(
-    () => (spaceId ? summarizeLists(spaceId) : Promise.resolve(EMPTY_SUMMARY)),
+  const grouped = useLiveQuery(
+    () => (spaceId ? cardsByList(spaceId) : Promise.resolve(EMPTY_GROUPED)),
     [spaceId],
-    EMPTY_SUMMARY,
+    EMPTY_GROUPED,
   );
 
   // Dexie deja el resultado anterior hasta resolver la nueva consulta al
@@ -94,17 +92,6 @@ export default function App() {
   const spaceSessions = useMemo(
     () => sessions.filter((list) => list.spaceId === spaceId),
     [sessions, spaceId],
-  );
-
-  const detail = useMemo(
-    () => [...spaceCollections, ...spaceSessions].find((list) => list.id === detailId) ?? null,
-    [spaceCollections, spaceSessions, detailId],
-  );
-
-  const cards = useLiveQuery(
-    () => (detailId ? listCards(detailId) : Promise.resolve(EMPTY_CARDS)),
-    [detailId],
-    EMPTY_CARDS,
   );
 
   const results = useLiveQuery(
@@ -126,14 +113,20 @@ export default function App() {
   }, [toast]);
 
   const searching = query.trim().length > 0;
+  const lists = section === 'sessions' ? spaceSessions : spaceCollections;
+  const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
+  const totalTabs = useMemo(
+    () => Object.values(grouped).reduce((total, cards) => total + cards.length, 0),
+    [grouped],
+  );
 
   // ---------------------------------------------------------------------------
-  // Espacios
+  // Espacios y navegación
   // ---------------------------------------------------------------------------
 
   const selectSpace = (id: string) => {
     setSpaceId(id);
-    setDetailId(null);
+    setExpanded(new Set());
     setQuery('');
   };
 
@@ -144,18 +137,18 @@ export default function App() {
     setToast(`Espacio "${space.name}" creado`);
   };
 
+  const toggle = (id: string) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   // ---------------------------------------------------------------------------
   // Pestañas abiertas → colecciones
   // ---------------------------------------------------------------------------
-
-  const windowTabs = useCallback(async () => {
-    const tabs = await browser.tabs.query({ currentWindow: true });
-    return tabs.flatMap((tab) =>
-      isSavableUrl(tab.url)
-        ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
-        : [],
-    );
-  }, []);
 
   const saveTab = async (listId: string, tab: DragTab) => {
     const { added, skipped } = await addCards(listId, [tab]);
@@ -167,14 +160,7 @@ export default function App() {
     await saveTab(list.id, tab);
   };
 
-  const dropOnDetail = async (tab: DragTab) => {
-    setDragActive(false);
-    if (!detailId) return;
-    await saveTab(detailId, tab);
-  };
-
-  const saveCurrentTab = async () => {
-    if (!detailId) return;
+  const saveCurrentInto = async (list: TabList) => {
     setBusy(true);
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -182,7 +168,7 @@ export default function App() {
         setToast('Esta pestaña no se puede guardar');
         return;
       }
-      await saveTab(detailId, {
+      await saveTab(list.id, {
         url: tab.url,
         title: tab.title ?? tab.url,
         favIconUrl: tab.favIconUrl ?? null,
@@ -196,14 +182,19 @@ export default function App() {
     if (!spaceId) return;
     setBusy(true);
     try {
-      const tabs = await windowTabs();
-      if (tabs.length === 0) {
+      const tabs = await browser.tabs.query({ currentWindow: true });
+      const inputs = tabs.flatMap((tab) =>
+        isSavableUrl(tab.url)
+          ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
+          : [],
+      );
+      if (inputs.length === 0) {
         setToast('No hay pestañas web en esta ventana');
         return;
       }
-      const { list, added } = await createSession(spaceId, sessionName(), tabs);
+      const { list, added } = await createSession(spaceId, sessionName(), inputs);
       setSection('sessions');
-      setDetailId(list.id);
+      setExpanded(new Set([list.id]));
       setQuery('');
       setToast(`Sesión guardada · ${added} pestañas`);
     } finally {
@@ -219,7 +210,7 @@ export default function App() {
     if (!spaceId) return;
     const list = await createList(spaceId, name);
     setSection('collections');
-    setDetailId(list.id);
+    setExpanded(new Set([list.id]));
     setQuery('');
     setCreating(false);
     setDraftName('');
@@ -237,7 +228,7 @@ export default function App() {
   };
 
   const openAll = async (list: TabList) => {
-    const rows = await listCards(list.id);
+    const rows = grouped[list.id] ?? [];
     for (const card of rows) await browser.tabs.create({ url: card.url, active: false });
     setToast(`${rows.length} pestañas abiertas`);
   };
@@ -256,12 +247,17 @@ export default function App() {
     const ok = window.confirm(`¿Borrar "${list.name}" y sus pestañas guardadas?`);
     if (!ok) return;
     await deleteList(list.id);
-    setDetailId(null);
+    setExpanded((current) => {
+      const next = new Set(current);
+      next.delete(list.id);
+      return next;
+    });
     setToast(list.kind === 'session' ? 'Sesión borrada' : 'Colección borrada');
   };
 
-  const rename = async (list: TabList, name: string) => {
-    await renameList(list.id, name);
+  const sortList = async (list: TabList) => {
+    await sortListByTitle(list.id);
+    setToast('Ordenado por título');
   };
 
   // ---------------------------------------------------------------------------
@@ -295,7 +291,7 @@ export default function App() {
         result.cardsSkipped > 0 ? `${result.cardsSkipped} repetidas` : null,
         skipped > 0 ? `${skipped} notas omitidas` : null,
       ].filter((part): part is string => part !== null);
-      setDetailId(null);
+      setExpanded(new Set());
       setToast(`${source === 'toby' ? 'Toby' : 'Respaldo'} importado: ${parts.join(' · ')}`);
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'No se pudo importar');
@@ -305,124 +301,8 @@ export default function App() {
   };
 
   // ---------------------------------------------------------------------------
-  // Contenido
+  // Render
   // ---------------------------------------------------------------------------
-
-  const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
-  const lists = section === 'sessions' ? spaceSessions : spaceCollections;
-  const totalTabs = useMemo(() => {
-    if (!spaceId) return 0;
-    let total = 0;
-    for (const summary of Object.values(summaries)) total += summary.count;
-    return total;
-  }, [summaries, spaceId]);
-
-  const renderCanvas = () => {
-    if (searching) {
-      return (
-        <div className="detail">
-          <div className="detail-head">
-            <h1 className="detail-title">Resultados</h1>
-            <span className="detail-count">
-              {results.length} {results.length === 1 ? 'pestaña' : 'pestañas'} para “{query.trim()}”
-            </span>
-          </div>
-
-          {results.length === 0 ? (
-            <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
-          ) : (
-            <div className="tabs-grid">
-              {results.map((card) => (
-                <TabCard
-                  key={card.id}
-                  card={card}
-                  listName={listNames.get(card.listId)}
-                  onOpen={(row) => void browser.tabs.create({ url: row.url })}
-                  onDelete={(row) => void deleteCard(row.id)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    if (detail) {
-      return (
-        <CollectionDetail
-          list={detail}
-          cards={cards}
-          dragging={dragActive}
-          onBack={() => setDetailId(null)}
-          onRename={(name) => void rename(detail, name)}
-          onOpenCard={(card) => void browser.tabs.create({ url: card.url })}
-          onDeleteCard={(card) => void deleteCard(card.id)}
-          onOpenAll={() => void openAll(detail)}
-          onRestore={() => void restoreSession(detail)}
-          onSaveCurrent={() => void saveCurrentTab()}
-          onDelete={() => void removeList(detail)}
-          onDropTab={(tab) => void dropOnDetail(tab)}
-        />
-      );
-    }
-
-    return (
-      <div className="canvas-scroll">
-        <div className="view-head">
-          <div>
-            <h1>{section === 'sessions' ? 'Sesiones' : 'Colecciones'}</h1>
-            <p className="muted">
-              {activeSpace ? `${activeSpace.name} · ` : ''}
-              {lists.length} {section === 'sessions' ? 'sesiones' : 'colecciones'} · {totalTabs} pestañas
-            </p>
-          </div>
-          <div className="view-actions">
-            {creating ? (
-              <form className="inline-create" onSubmit={submitCollection}>
-                <input
-                  autoFocus
-                  value={draftName}
-                  placeholder="Nombre de la colección"
-                  onChange={(event) => setDraftName(event.target.value)}
-                  onBlur={() => {
-                    if (!draftName.trim()) setCreating(false);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      setDraftName('');
-                      setCreating(false);
-                    }
-                  }}
-                />
-              </form>
-            ) : (
-              <button type="button" className="button" onClick={() => setCreating(true)}>
-                + Nueva colección
-              </button>
-            )}
-            {section === 'sessions' && (
-              <button type="button" className="button ghost" onClick={() => void saveWindow()} disabled={busy}>
-                + Guardar ventana
-              </button>
-            )}
-          </div>
-        </div>
-
-        <CollectionGrid
-          lists={lists}
-          summaries={summaries}
-          kind={section === 'sessions' ? 'session' : 'collection'}
-          dragging={dragActive}
-          onOpen={(list) => setDetailId(list.id)}
-          onDelete={(list) => void removeList(list)}
-          onOpenAll={(list) => void openAll(list)}
-          onRestore={(list) => void restoreSession(list)}
-          onDropTab={(list, tab) => void dropOnList(list, tab)}
-          onCreate={() => (section === 'sessions' ? void saveWindow() : setCreating(true))}
-        />
-      </div>
-    );
-  };
 
   return (
     <div className={`shell${dragActive ? ' is-dragging' : ''}`}>
@@ -438,7 +318,7 @@ export default function App() {
         onCreateSpace={(name) => void addSpace(name)}
         onSection={(next) => {
           setSection(next);
-          setDetailId(null);
+          setExpanded(new Set());
           setQuery('');
         }}
         onQuery={setQuery}
@@ -447,7 +327,100 @@ export default function App() {
       />
 
       <main className="canvas">
-        {renderCanvas()}
+        <div className="canvas-scroll">
+          <div className="view-head">
+            <div>
+              <h1>{searching ? 'Resultados' : section === 'sessions' ? 'Sesiones' : 'Colecciones'}</h1>
+              <p className="muted">
+                {searching
+                  ? `${results.length} ${results.length === 1 ? 'pestaña' : 'pestañas'} para “${query.trim()}”`
+                  : `${activeSpace ? `${activeSpace.name} · ` : ''}${lists.length} ${
+                      section === 'sessions' ? 'sesiones' : 'colecciones'
+                    } · ${totalTabs} pestañas`}
+              </p>
+            </div>
+
+            <div className="view-actions">
+              {creating ? (
+                <form className="inline-create" onSubmit={submitCollection}>
+                  <input
+                    autoFocus
+                    value={draftName}
+                    placeholder="Nombre de la colección"
+                    onChange={(event) => setDraftName(event.target.value)}
+                    onBlur={() => {
+                      if (!draftName.trim()) setCreating(false);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        setDraftName('');
+                        setCreating(false);
+                      }
+                    }}
+                  />
+                </form>
+              ) : (
+                <button type="button" className="button" onClick={() => setCreating(true)}>
+                  + Nueva colección
+                </button>
+              )}
+              {section === 'sessions' && (
+                <button type="button" className="button ghost" onClick={() => void saveWindow()} disabled={busy}>
+                  + Guardar ventana
+                </button>
+              )}
+            </div>
+          </div>
+
+          {searching ? (
+            results.length === 0 ? (
+              <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
+            ) : (
+              <div className="tabs-grid">
+                {results.map((card) => (
+                  <TabCard
+                    key={card.id}
+                    card={card}
+                    listName={listNames.get(card.listId)}
+                    onOpen={(row) => void browser.tabs.create({ url: row.url })}
+                    onDelete={(row) => void deleteCard(row.id)}
+                  />
+                ))}
+              </div>
+            )
+          ) : lists.length === 0 ? (
+            <div className="empty">
+              <p className="empty-title">{section === 'sessions' ? 'Aún no hay sesiones' : 'Tu hábitat está vacío'}</p>
+              <p className="empty-text">
+                {section === 'sessions'
+                  ? 'Guarda la ventana actual con “Guardar ventana”.'
+                  : 'Crea una colección y arrastra pestañas desde el panel derecho.'}
+              </p>
+            </div>
+          ) : (
+            <div className="collections">
+              {lists.map((list) => (
+                <CollectionSection
+                  key={list.id}
+                  list={list}
+                  cards={grouped[list.id] ?? EMPTY_CARDS}
+                  expanded={expanded.has(list.id)}
+                  dragging={dragActive}
+                  onToggle={() => toggle(list.id)}
+                  onOpenCard={(card) => void browser.tabs.create({ url: card.url })}
+                  onDeleteCard={(card) => void deleteCard(card.id)}
+                  onOpenAll={() => void openAll(list)}
+                  onRestore={() => void restoreSession(list)}
+                  onSaveCurrent={() => void saveCurrentInto(list)}
+                  onRename={(name) => void renameList(list.id, name)}
+                  onSort={() => void sortList(list)}
+                  onDelete={() => void removeList(list)}
+                  onDropTab={(tab) => void dropOnList(list, tab)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </main>
 
       <OpenTabsPanel

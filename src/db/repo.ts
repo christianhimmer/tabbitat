@@ -4,7 +4,7 @@
  */
 
 import { db } from './db';
-import type { Card, ListKind, Space, TabList } from './types';
+import { cardTitle, type Card, type ListKind, type Space, type TabList } from './types';
 import { newId } from '@/lib/ids';
 import { nameKey, uniqueName } from '@/lib/names';
 import { urlKey } from '@/lib/url';
@@ -251,32 +251,40 @@ export async function countCardsByList(spaceId: string): Promise<Record<string, 
   return counts;
 }
 
-export interface ListSummary {
-  count: number;
-  /** Primeras tarjetas, en orden, para la vista previa de la tarjeta. */
-  preview: Card[];
+/**
+ * Tarjetas vivas de un espacio, agrupadas por lista y en orden.
+ * Una sola consulta: el tablero entero se alimenta de aquí.
+ */
+export async function cardsByList(spaceId: string): Promise<Record<string, Card[]>> {
+  const rows = await db.cards.where('spaceId').equals(spaceId).toArray();
+  const grouped: Record<string, Card[]> = {};
+
+  for (const card of rows) {
+    if (card.deletedAt !== null) continue;
+    (grouped[card.listId] ??= []).push(card);
+  }
+
+  for (const list of Object.values(grouped)) list.sort((a, b) => a.position - b.position);
+  return grouped;
 }
 
-/**
- * Contadores + primeras tarjetas de cada lista, con **una sola** consulta.
- * Alimenta las tarjetas de colección del tablero.
- */
-export async function summarizeLists(
-  spaceId: string,
-  previewSize = 3,
-): Promise<Record<string, ListSummary>> {
-  const rows = await db.cards.where('spaceId').equals(spaceId).toArray();
-  const ordered = rows
-    .filter((card) => card.deletedAt === null)
-    .sort((a, b) => a.position - b.position);
+/** Reordena una lista alfabéticamente por el título visible. */
+export async function sortListByTitle(listId: string): Promise<void> {
+  const rows = (await db.cards.where('listId').equals(listId).toArray()).filter(
+    (card) => card.deletedAt === null,
+  );
 
-  const summary: Record<string, ListSummary> = {};
-  for (const card of ordered) {
-    const entry = (summary[card.listId] ??= { count: 0, preview: [] });
-    entry.count += 1;
-    if (entry.preview.length < previewSize) entry.preview.push(card);
-  }
-  return summary;
+  const sorted = [...rows].sort((a, b) =>
+    cardTitle(a).localeCompare(cardTitle(b), 'es', { sensitivity: 'base' }),
+  );
+
+  await db.transaction('rw', db.cards, async () => {
+    let position = POSITION_STEP;
+    for (const card of sorted) {
+      await db.cards.update(card.id, { position, ...touch() });
+      position += POSITION_STEP;
+    }
+  });
 }
 
 /** Búsqueda simple en título, URL y nota. Sin índice full-text todavía. */

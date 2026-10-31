@@ -10,12 +10,13 @@ interface Props {
   onDelete: (card: Card) => void;
 }
 
-/** Tarjeta de una pestaña guardada. */
+/** Tarjeta de una pestaña guardada: título arriba, dominio o nota abajo. */
 export function TabCard({ card, listName, onOpen, onDelete }: Props) {
   const host = hostOf(card.url);
+  const foot = card.note ?? host;
 
   return (
-    <div
+    <article
       className="tab-card"
       role="link"
       tabIndex={0}
@@ -28,7 +29,7 @@ export function TabCard({ card, listName, onOpen, onDelete }: Props) {
       }}
     >
       <div className="tab-card-top">
-        <Favicon url={card.url} favIconUrl={card.favIconUrl} size={22} />
+        <Favicon url={card.url} favIconUrl={card.favIconUrl} size={20} />
         <span className="tab-card-title">{cardTitle(card)}</span>
         <button
           type="button"
@@ -43,10 +44,10 @@ export function TabCard({ card, listName, onOpen, onDelete }: Props) {
         </button>
       </div>
 
-      <span className="tab-card-host">{host || card.url}</span>
-
-      {card.note && <p className="tab-card-note">{card.note}</p>}
-      {listName && <span className="tab-card-list">{listName}</span>}
-    </div>
+      <div className="tab-card-foot">
+        <span className={`tab-card-sub${card.note ? ' is-note' : ''}`}>{foot}</span>
+        {listName && <span className="tab-card-list">{listName}</span>}
+      </div>
+    </article>
   );
 }

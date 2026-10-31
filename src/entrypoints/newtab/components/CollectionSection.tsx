@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import type { Card, TabList } from '@/db/types';
+import { getDragTab, hasDragTab, type DragTab } from '@/lib/drag';
+import { TabCard } from './TabCard';
+
+interface Props {
+  list: TabList;
+  cards: Card[];
+  expanded: boolean;
+  /** Hay una pestaña arrastrándose en este momento. */
+  dragging: boolean;
+  onToggle: () => void;
+  onOpenCard: (card: Card) => void;
+  onDeleteCard: (card: Card) => void;
+  onOpenAll: () => void;
+  onRestore: () => void;
+  onSaveCurrent: () => void;
+  onRename: (name: string) => void;
+  onSort: () => void;
+  onDelete: () => void;
+  onDropTab: (tab: DragTab) => void;
+}
+
+/**
+ * Una colección (o sesión) como sección desplegable: cabecera con el nombre y
+ * el contador, acciones a la derecha y las pestañas dentro cuando se abre.
+ */
+export function CollectionSection({
+  list,
+  cards,
+  expanded,
+  dragging,
+  onToggle,
+  onOpenCard,
+  onDeleteCard,
+  onOpenAll,
+  onRestore,
+  onSaveCurrent,
+  onRename,
+  onSort,
+  onDelete,
+  onDropTab,
+}: Props) {
+  const isSession = list.kind === 'session';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(list.name);
+  const [over, setOver] = useState(false);
+  const tools = useRef<HTMLDivElement>(null);
+
+  // Cerrar el menú al hacer clic fuera.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!tools.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [menuOpen]);
+
+  useEffect(() => setDraft(list.name), [list.name]);
+
+  const commitRename = () => {
+    const trimmed = draft.trim();
+    setRenaming(false);
+    if (trimmed && trimmed !== list.name) onRename(trimmed);
+  };
+
+  const run = (action: () => void) => {
+    setMenuOpen(false);
+    action();
+  };
+
+  const handleDrop = (event: DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setOver(false);
+    const tab = getDragTab(event);
+    if (tab) onDropTab(tab);
+  };
+
+  return (
+    <section
+      className={`collection${over ? ' is-over' : ''}${expanded ? ' is-open' : ''}`}
+      onDragOver={(event) => {
+        if (!hasDragTab(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        if (!over) setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(false);
+      }}
+      onDrop={handleDrop}
+    >
+      <header
+        className="collection-head"
+        onClick={() => {
+          if (!renaming) onToggle();
+        }}
+      >
+        <button
+          type="button"
+          className={`chevron${expanded ? ' is-open' : ''}`}
+          aria-expanded={expanded}
+          title={expanded ? 'Contraer' : 'Expandir'}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
+        >
+          ›
+        </button>
+
+        {renaming ? (
+          <input
+            autoFocus
+            className="collection-rename"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commitRename}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitRename();
+              if (event.key === 'Escape') {
+                setDraft(list.name);
+                setRenaming(false);
+              }
+            }}
+          />
+        ) : (
+          <div className="collection-heading">
+            <h2 className="collection-title">{list.name}</h2>
+            <p className="collection-meta">
+              {cards.length} {cards.length === 1 ? 'pestaña' : 'pestañas'}
+            </p>
+          </div>
+        )}
+
+        <div className="collection-tools" ref={tools} onClick={(event) => event.stopPropagation()}>
+          <button
+            type="button"
+            className="ghost-icon"
+            title={isSession ? 'Restaurar en ventana nueva' : 'Abrir todas'}
+            onClick={isSession ? onRestore : onOpenAll}
+            disabled={cards.length === 0}
+          >
+            ↗
+          </button>
+          <button type="button" className="ghost-icon" title="Guardar la pestaña actual aquí" onClick={onSaveCurrent}>
+            ＋
+          </button>
+          <button
+            type="button"
+            className="ghost-icon"
+            title="Más acciones"
+            onClick={() => setMenuOpen((value) => !value)}
+          >
+            ⋯
+          </button>
+
+          {menuOpen && (
+            <div className="menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => run(() => setRenaming(true))}>
+                Editar título
+              </button>
+              <button type="button" role="menuitem" onClick={() => run(onSaveCurrent)}>
+                Guardar pestaña actual
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => run(isSession ? onRestore : onOpenAll)}
+                disabled={cards.length === 0}
+              >
+                {isSession ? 'Restaurar ventana' : 'Abrir todas'}
+              </button>
+              {!isSession && (
+                <button type="button" role="menuitem" onClick={() => run(onSort)} disabled={cards.length < 2}>
+                  Ordenar A–Z
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                onClick={() => run(onDelete)}
+              >
+                Borrar {isSession ? 'sesión' : 'colección'}
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {expanded && (
+        <div className="collection-body">
+          {cards.length === 0 ? (
+            <p className="empty-small">Vacía. Arrastra pestañas desde el panel derecho.</p>
+          ) : (
+            <div className="tabs-grid">
+              {cards.map((card) => (
+                <TabCard key={card.id} card={card} onOpen={onOpenCard} onDelete={onDeleteCard} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!expanded && dragging && <span className="collection-drop-hint">Suelta aquí</span>}
+    </section>
+  );
+}
