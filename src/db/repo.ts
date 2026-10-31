@@ -1,0 +1,211 @@
+/**
+ * Acceso a datos. Toda la lógica de escritura pasa por aquí para que
+ * `updatedAt`, `rev`, `position` y los tombstones se mantengan consistentes.
+ */
+
+import { db } from './db';
+import type { Card, ListKind, Space, TabList } from './types';
+import { newId } from '@/lib/ids';
+import { urlKey } from '@/lib/url';
+
+/** Las posiciones se espacian para poder insertar en medio sin renumerar. */
+export const POSITION_STEP = 1000;
+
+const DEFAULT_SPACE_NAME = 'Personal';
+
+/** Campos base de una entidad nueva. */
+function base() {
+  const now = Date.now();
+  return { id: newId(), createdAt: now, updatedAt: now, rev: newId(), deletedAt: null };
+}
+
+/** Marca de escritura para una entidad existente. */
+export function touch(): { updatedAt: number; rev: string } {
+  return { updatedAt: Date.now(), rev: newId() };
+}
+
+function maxPosition(rows: ReadonlyArray<{ position: number }>): number {
+  return rows.reduce((max, r) => Math.max(max, r.position), 0);
+}
+
+function alive<T extends { deletedAt: number | null; position: number }>(rows: T[]): T[] {
+  return rows.filter((r) => r.deletedAt === null).sort((a, b) => a.position - b.position);
+}
+
+// ---------------------------------------------------------------------------
+// Espacios
+// ---------------------------------------------------------------------------
+
+/** Devuelve el espacio personal, creándolo la primera vez. Idempotente. */
+export async function ensureDefaultSpace(): Promise<Space> {
+  const all = await db.spaces.toArray();
+  const existing = alive(all)[0];
+  if (existing) return existing;
+
+  const space: Space = {
+    ...base(),
+    name: DEFAULT_SPACE_NAME,
+    kind: 'personal',
+    ownerId: null,
+    serverUrl: null,
+    serverSpaceId: null,
+    position: POSITION_STEP,
+  };
+  await db.spaces.add(space);
+  return space;
+}
+
+export async function listSpaces(): Promise<Space[]> {
+  return alive(await db.spaces.toArray());
+}
+
+export async function renameSpace(id: string, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  await db.spaces.update(id, { name: trimmed, ...touch() });
+}
+
+// ---------------------------------------------------------------------------
+// Colecciones y sesiones
+// ---------------------------------------------------------------------------
+
+export async function createList(
+  spaceId: string,
+  name: string,
+  kind: ListKind = 'collection',
+): Promise<TabList> {
+  const siblings = await db.lists.where('spaceId').equals(spaceId).toArray();
+  const list: TabList = {
+    ...base(),
+    spaceId,
+    kind,
+    name: name.trim() || 'Sin título',
+    icon: null,
+    color: null,
+    position: maxPosition(alive(siblings)) + POSITION_STEP,
+  };
+  await db.lists.add(list);
+  return list;
+}
+
+export async function listLists(spaceId: string, kind: ListKind = 'collection'): Promise<TabList[]> {
+  const rows = await db.lists.where('[spaceId+kind]').equals([spaceId, kind]).toArray();
+  return alive(rows);
+}
+
+export async function renameList(id: string, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  await db.lists.update(id, { name: trimmed, ...touch() });
+}
+
+/** Borra la colección y sus tarjetas (tombstones en cascada). */
+export async function deleteList(id: string): Promise<void> {
+  const now = touch();
+  await db.transaction('rw', db.lists, db.cards, async () => {
+    const cards = await db.cards.where('listId').equals(id).toArray();
+    for (const card of cards) {
+      if (card.deletedAt === null) {
+        await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+      }
+    }
+    await db.lists.update(id, { deletedAt: now.updatedAt, ...now });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tarjetas
+// ---------------------------------------------------------------------------
+
+export interface CardInput {
+  url: string;
+  title?: string;
+  favIconUrl?: string | null;
+}
+
+/** Agrega tarjetas saltando duplicados exactos dentro de la misma colección. */
+export async function addCards(
+  listId: string,
+  inputs: ReadonlyArray<CardInput>,
+): Promise<{ added: number; skipped: number }> {
+  const list = await db.lists.get(listId);
+  if (!list) return { added: 0, skipped: 0 };
+
+  const existing = await db.cards.where('listId').equals(listId).toArray();
+  const seen = new Set(
+    existing.filter((c) => c.deletedAt === null).map((c) => urlKey(c.url)),
+  );
+
+  const rows: Card[] = [];
+  let position = maxPosition(alive(existing));
+  let skipped = 0;
+
+  for (const input of inputs) {
+    const key = urlKey(input.url);
+    if (seen.has(key)) {
+      skipped += 1;
+      continue;
+    }
+    seen.add(key);
+    position += POSITION_STEP;
+    rows.push({
+      ...base(),
+      spaceId: list.spaceId,
+      listId,
+      url: input.url,
+      title: input.title?.trim() || input.url,
+      customTitle: null,
+      favIconUrl: input.favIconUrl ?? null,
+      note: null,
+      labelIds: [],
+      position,
+    });
+  }
+
+  if (rows.length > 0) await db.cards.bulkAdd(rows);
+  return { added: rows.length, skipped };
+}
+
+export async function listCards(listId: string): Promise<Card[]> {
+  const rows = await db.cards.where('listId').equals(listId).toArray();
+  return alive(rows);
+}
+
+export async function deleteCard(id: string): Promise<void> {
+  const now = touch();
+  await db.cards.update(id, { deletedAt: now.updatedAt, ...now });
+}
+
+export async function updateCard(
+  id: string,
+  changes: Partial<Pick<Card, 'customTitle' | 'note' | 'labelIds'>>,
+): Promise<void> {
+  await db.cards.update(id, { ...changes, ...touch() });
+}
+
+/** Cantidad de tarjetas vivas por colección, para los contadores del sidebar. */
+export async function countCardsByList(spaceId: string): Promise<Record<string, number>> {
+  const rows = await db.cards.where('spaceId').equals(spaceId).toArray();
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    if (row.deletedAt !== null) continue;
+    counts[row.listId] = (counts[row.listId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Búsqueda simple en título, URL y nota. Sin índice full-text todavía. */
+export async function searchCards(spaceId: string, query: string): Promise<Card[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const rows = await db.cards.where('spaceId').equals(spaceId).toArray();
+
+  return rows
+    .filter((c) => c.deletedAt === null)
+    .filter((c) => {
+      const haystack = `${c.customTitle ?? ''} ${c.title} ${c.url} ${c.note ?? ''}`.toLowerCase();
+      return q.split(/\s+/).every((token) => haystack.includes(token));
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 200);
+}

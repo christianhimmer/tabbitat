@@ -1,0 +1,94 @@
+# Tabbitat
+
+**El hábitat de tus pestañas.** Gestor de pestañas para Chrome: guarda pestañas en
+colecciones, guarda y restaura sesiones completas, y encuéntralo todo al instante.
+
+Sin cuenta. Sin límite de pestañas. Sin telemetría.
+
+> Estado: **fase 0/1 — scaffold funcional**. Ya corre en Chrome: crea colecciones,
+> guarda la pestaña actual o la ventana completa, y abre o elimina tarjetas.
+
+## Por qué existe
+
+El plan gratuito de los gestores de pestañas comerciales se corta a las pocas
+decenas de pestañas guardadas. Tabbitat no tiene tope, no pide cuenta y no manda
+nada a ningún servidor: tus pestañas viven en tu navegador.
+
+## Principios
+
+1. **Local-first.** IndexedDB es la fuente de verdad. Funciona offline, completo.
+2. **Sin cuenta.** No hay registro para usar la extensión.
+3. **Tus datos son tuyos.** Exportación en JSON abierto, siempre disponible.
+4. **Sin telemetría.** Cero analytics, cero llamadas a dominios de terceros.
+5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`. Nada más en v1.
+
+El servidor de sincronización (para espacios compartidos con familia o equipo) es
+**opcional** y se instala aparte, en tu propia infraestructura. Ver *Roadmap*.
+
+## Instalación para desarrollo
+
+```bash
+npm install
+npm run dev          # Chrome con recarga en caliente
+```
+
+Compilar la extensión para cargarla a mano:
+
+```bash
+npm run build        # genera .output/chrome-mv3
+```
+
+Luego en Chrome: `chrome://extensions` → modo desarrollador → *Cargar
+descomprimida* → seleccionar `.output/chrome-mv3`.
+
+Empaquetar para la Chrome Web Store:
+
+```bash
+npm run zip
+```
+
+## Estructura
+
+```
+src/
+├── entrypoints/
+│   ├── background.ts     service worker: crea el espacio personal al instalar
+│   ├── newtab/           reemplaza la pestaña nueva
+│   └── popup/            guardar la pestaña actual en una colección
+├── db/
+│   ├── types.ts          modelo de datos (Space, TabList, Card, Label)
+│   ├── db.ts             esquema Dexie / IndexedDB
+│   └── repo.ts           toda la escritura pasa por aquí
+└── lib/                  ids, utilidades de URL
+```
+
+### Modelo de datos en una línea
+
+```
+space (personal | shared) → list (collection | session) → card (pestaña)
+```
+
+Todo dato pertenece a un **espacio**. Un espacio `personal` nunca sale del
+navegador; un espacio `shared` vivirá en un servidor propio (fase 3). El modelo ya
+lo contempla para no tener que migrar después.
+
+Cada entidad lleva `updatedAt` + `rev` y se borra con *tombstone* (`deletedAt`),
+nunca con un `DELETE` físico: es lo que permite sincronizar sin perder datos.
+
+## Roadmap
+
+| Fase | Contenido |
+|---|---|
+| 0 | Nombre, licencia, scaffold, docs ✅ |
+| 1 | Newtab, colecciones, guardar/restaurar sesión, búsqueda, import/export |
+| 2 | Etiquetas, notas, deduplicación, modo oscuro, omnibox, panel lateral |
+| 3 | Servidor Docker: cuentas, espacios compartidos, invitaciones, sync |
+| 4 | Colecciones públicas, Next/to-do, roles finos |
+
+## Licencia
+
+MIT — ver [LICENSE](LICENSE).
+
+Este proyecto es una **reimplementación independiente**. No contiene código,
+assets, iconos ni textos de ninguna extensión de terceros, y no está afiliado a
+ningún producto comercial.

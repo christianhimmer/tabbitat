@@ -1,0 +1,29 @@
+# Dependencias y artefactos de build
+node_modules/
+.wxt/
+.output/
+dist/
+*.zip
+*.log
+
+# Entorno local (nunca secretos versionados)
+.env
+.env.*
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# ---------------------------------------------------------------------------
+# IMPORTANTE — material de terceros fuera del repo
+#
+# La copia de la extensión original de referencia NO vive aquí y NO debe
+# agregarse nunca:  /home/christian/proyectos/_Archivo/gettoby-2.0.0.14-referencia
+#
+# Regla: cero código, assets o textos de terceros en este repositorio. (ADR-001)
+# Estas líneas son una red de seguridad por si alguien copia la carpeta dentro.
+# ---------------------------------------------------------------------------
+reference/
+referencia/
+*gettoby*
+*toby*.crx
