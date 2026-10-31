@@ -68,8 +68,9 @@ src/
 │   ├── db.ts             esquema Dexie / IndexedDB
 │   ├── repo.ts           toda la escritura pasa por aquí
 │   ├── backup.ts         exportar / importar JSON
-│   └── *.test.ts         tests del repositorio y del respaldo
-├── lib/                  ids, utilidades de URL
+│   ├── toby.ts           importar el export de Toby
+│   └── *.test.ts         tests del repositorio, respaldo e importador
+├── lib/                  ids, urls, nombres únicos, lectura de JSON ajeno
 └── test/                 setup de tests (IndexedDB en memoria)
 ```
 
@@ -99,12 +100,30 @@ archivo sirve entre equipos y sobrevive a un borrado de la base.
 - en sesiones conserva las pestañas repetidas del propio archivo, porque una
   ventana real puede tener dos pestañas iguales.
 
+### Migrar desde Toby
+
+El mismo botón **Importar** acepta el export JSON de Toby (`version: 4`). Se
+detecta por el contenido del archivo, no por el nombre. Traducción:
+
+| Toby | Tabbitat |
+|---|---|
+| `groups[]` | un **espacio** por grupo |
+| `lists[].title` | colección |
+| `cards[].url` / `title` | pestaña |
+| `cards[].customTitle` | título propio (solo si cambia) |
+| `cards[].customDescription` | nota |
+| `cards[].description` | se descarta: es la meta de la página |
+| `cards[].url = /note.html` | se omite: es una nota, no una pestaña |
+
+Dos listas con el mismo título en un grupo se renombran a `Nombre (2)` para que
+ninguna absorba a la otra. Importar el mismo archivo dos veces no duplica nada.
+
 ## Roadmap
 
 | Fase | Contenido |
 |---|---|
 | 0 | Nombre, licencia, scaffold, docs ✅ |
-| 1 | Newtab, colecciones, guardar/restaurar sesión, búsqueda, import/export (falta drag & drop) |
+| 1 | Newtab, colecciones, guardar/restaurar sesión, búsqueda, import/export, migración desde Toby (falta drag & drop e import de marcadores HTML) |
 | 2 | Etiquetas, notas, deduplicación, modo oscuro, omnibox, panel lateral |
 | 3 | Servidor Docker: cuentas, espacios compartidos, invitaciones, sync |
 | 4 | Colecciones públicas, Next/to-do, roles finos |

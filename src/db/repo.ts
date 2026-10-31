@@ -6,6 +6,7 @@
 import { db } from './db';
 import type { Card, ListKind, Space, TabList } from './types';
 import { newId } from '@/lib/ids';
+import { nameKey, uniqueName } from '@/lib/names';
 import { urlKey } from '@/lib/url';
 
 /** Las posiciones se espacian para poder insertar en medio sin renumerar. */
@@ -75,11 +76,12 @@ export async function createList(
   kind: ListKind = 'collection',
 ): Promise<TabList> {
   const siblings = await db.lists.where('spaceId').equals(spaceId).toArray();
+  const used = new Set(alive(siblings).filter((l) => l.kind === kind).map((l) => nameKey(l.name)));
   const list: TabList = {
     ...base(),
     spaceId,
     kind,
-    name: name.trim() || 'Sin título',
+    name: uniqueName(name.trim() || 'Sin título', used),
     icon: null,
     color: null,
     position: maxPosition(alive(siblings)) + POSITION_STEP,

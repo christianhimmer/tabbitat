@@ -15,6 +15,17 @@ dist/
 Thumbs.db
 
 # ---------------------------------------------------------------------------
+# Datos personales del usuario — NUNCA al repositorio
+#
+# El export de Toby contiene el historial de navegación del usuario y, en sus
+# "notas", credenciales en texto plano. Solo sirve como material de prueba
+# local del importador.
+# ---------------------------------------------------------------------------
+Export de Toby/
+toby-export-*.json
+*toby*.json
+
+# ---------------------------------------------------------------------------
 # IMPORTANTE — material de terceros fuera del repo
 #
 # La copia de la extensión original de referencia NO vive aquí y NO debe

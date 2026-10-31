@@ -119,6 +119,39 @@ input {
   letter-spacing: -0.01em;
 }
 
+/* ---------- Selector de espacio ---------- */
+
+.space-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 6px 14px;
+}
+
+.space-picker label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.space-picker select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.space-picker select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .section-head {
   display: flex;
   align-items: center;

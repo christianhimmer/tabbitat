@@ -12,16 +12,19 @@ import {
   listCards,
   listLists,
   listSessions,
+  listSpaces,
   searchCards,
   sessionUrls,
 } from '@/db/repo';
-import { exportFileName, exportToJson, importExport, parseExport } from '@/db/backup';
-import { cardTitle, type Card, type TabList } from '@/db/types';
+import { exportFileName, exportToJson } from '@/db/backup';
+import { importAnyFile } from '@/db/toby';
+import { cardTitle, type Card, type Space, type TabList } from '@/db/types';
 import { hostOf, initialOf, isSavableUrl } from '@/lib/url';
 
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
 const EMPTY_COUNTS: Record<string, number> = {};
+const EMPTY_SPACES: Space[] = [];
 
 /** "Ventana · 31 oct, 12:54" */
 function sessionName(date = new Date()): string {
@@ -49,6 +52,8 @@ export default function App() {
     void ensureDefaultSpace().then((space) => setSpaceId(space.id));
   }, []);
 
+  const spaces = useLiveQuery(() => listSpaces(), [], EMPTY_SPACES);
+
   const collections = useLiveQuery(
     () => (spaceId ? listLists(spaceId) : Promise.resolve(EMPTY_LISTS)),
     [spaceId],
@@ -67,13 +72,27 @@ export default function App() {
     EMPTY_COUNTS,
   );
 
+  // Al cambiar de espacio, Dexie mantiene el resultado anterior hasta resolver
+  // la nueva consulta; filtrar por `spaceId` evita seleccionar una lista ajena.
+  const spaceCollections = useMemo(
+    () => collections.filter((list) => list.spaceId === spaceId),
+    [collections, spaceId],
+  );
+
+  const spaceSessions = useMemo(
+    () => sessions.filter((list) => list.spaceId === spaceId),
+    [sessions, spaceId],
+  );
+
   useEffect(() => {
-    if (!selectedId && collections.length > 0) setSelectedId(collections[0]!.id);
-  }, [collections, selectedId]);
+    if (selectedId) return;
+    const next = spaceCollections[0]?.id ?? spaceSessions[0]?.id ?? null;
+    if (next) setSelectedId(next);
+  }, [spaceCollections, spaceSessions, selectedId]);
 
   const selected = useMemo(
-    () => [...collections, ...sessions].find((list) => list.id === selectedId) ?? null,
-    [collections, sessions, selectedId],
+    () => [...spaceCollections, ...spaceSessions].find((list) => list.id === selectedId) ?? null,
+    [spaceCollections, spaceSessions, selectedId],
   );
 
   const cards = useLiveQuery(
@@ -224,11 +243,16 @@ export default function App() {
     if (!file || !spaceId) return;
     setBusy(true);
     try {
-      const parsed = parseExport(await file.text());
-      const result = await importExport(spaceId, parsed);
-      setToast(
-        `Importado: ${result.cardsAdded} pestañas · ${result.listsCreated} listas nuevas · ${result.cardsSkipped} repetidas`,
-      );
+      const { source, result, skipped } = await importAnyFile(await file.text());
+      const parts = [
+        `${result.cardsAdded} pestañas`,
+        `${result.listsCreated} listas nuevas`,
+        result.spacesCreated > 0 ? `${result.spacesCreated} espacios nuevos` : null,
+        result.cardsSkipped > 0 ? `${result.cardsSkipped} repetidas` : null,
+        skipped > 0 ? `${skipped} notas omitidas` : null,
+      ].filter((part): part is string => part !== null);
+      setSelectedId(null);
+      setToast(`${source === 'toby' ? 'Toby' : 'Respaldo'} importado: ${parts.join(' · ')}`);
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'No se pudo importar');
     } finally {
@@ -250,6 +274,27 @@ export default function App() {
           </span>
           <span className="brand-name">Tabbitat</span>
         </div>
+
+        {spaces.length > 1 && (
+          <div className="space-picker">
+            <label htmlFor="space-select">Espacio</label>
+            <select
+              id="space-select"
+              value={spaceId ?? ''}
+              onChange={(event) => {
+                setSpaceId(event.target.value);
+                setSelectedId(null);
+                setQuery('');
+              }}
+            >
+              {spaces.map((space) => (
+                <option key={space.id} value={space.id}>
+                  {space.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="section-head">
           <h2>Colecciones</h2>
@@ -278,7 +323,7 @@ export default function App() {
         )}
 
         <nav className="list-nav">
-          {collections.map((list) => (
+          {spaceCollections.map((list) => (
             <button
               key={list.id}
               type="button"
@@ -293,7 +338,7 @@ export default function App() {
             </button>
           ))}
 
-          {collections.length === 0 && <p className="hint">Aún no hay colecciones.</p>}
+          {spaceCollections.length === 0 && <p className="hint">Aún no hay colecciones.</p>}
         </nav>
 
         <div className="section-head">
@@ -310,7 +355,7 @@ export default function App() {
         </div>
 
         <nav className="list-nav list-nav-sessions">
-          {sessions.map((list) => (
+          {spaceSessions.map((list) => (
             <button
               key={list.id}
               type="button"
@@ -325,7 +370,7 @@ export default function App() {
             </button>
           ))}
 
-          {sessions.length === 0 && <p className="hint">Guarda una ventana completa.</p>}
+          {spaceSessions.length === 0 && <p className="hint">Guarda una ventana completa.</p>}
         </nav>
 
         <div className="sidebar-foot">
