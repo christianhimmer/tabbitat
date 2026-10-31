@@ -164,9 +164,15 @@ export function CollectionSection({
           {menuOpen && (
             <div className="menu" role="menu">
               <button type="button" role="menuitem" onClick={() => run(() => setRenaming(true))}>
+                <span className="menu-icon" aria-hidden="true">
+                  ✎
+                </span>
                 Editar título
               </button>
               <button type="button" role="menuitem" onClick={() => run(onSaveCurrent)}>
+                <span className="menu-icon" aria-hidden="true">
+                  ＋
+                </span>
                 Guardar pestaña actual
               </button>
               <button
@@ -175,19 +181,23 @@ export function CollectionSection({
                 onClick={() => run(isSession ? onRestore : onOpenAll)}
                 disabled={cards.length === 0}
               >
+                <span className="menu-icon" aria-hidden="true">
+                  {isSession ? '◫' : '↗'}
+                </span>
                 {isSession ? 'Restaurar ventana' : 'Abrir todas'}
               </button>
               {!isSession && (
                 <button type="button" role="menuitem" onClick={() => run(onSort)} disabled={cards.length < 2}>
+                  <span className="menu-icon" aria-hidden="true">
+                    ↕
+                  </span>
                   Ordenar A–Z
                 </button>
               )}
-              <button
-                type="button"
-                role="menuitem"
-                className="danger"
-                onClick={() => run(onDelete)}
-              >
+              <button type="button" role="menuitem" className="danger" onClick={() => run(onDelete)}>
+                <span className="menu-icon" aria-hidden="true">
+                  ✕
+                </span>
                 Borrar {isSession ? 'sesión' : 'colección'}
               </button>
             </div>

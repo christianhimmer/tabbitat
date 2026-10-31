@@ -1,15 +1,15 @@
 :root {
-  --bg: #f7f6f3;
+  --bg: #f0ede8;
   --panel: #ffffff;
-  --panel-2: #f1efec;
-  --panel-3: #e9e6e1;
-  --text: #1c1917;
-  --muted: #78716c;
-  --border: #e5e2dd;
+  --panel-2: #f7f5f1;
+  --panel-3: #ece9e3;
+  --text: #1e1e26;
+  --muted: #5e5e5e;
+  --border: rgba(18, 18, 18, 0.11);
   --accent: #f59e0b;
   --accent-soft: #fef3c7;
   --accent-line: #f0c14b;
-  --danger: #b91c1c;
+  --danger: #e03e3e;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(28, 25, 23, 0.05), 0 6px 16px rgba(28, 25, 23, 0.05);
 
@@ -21,18 +21,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0c0e12;
-    --panel: #14171d;
-    --panel-2: #1a1e26;
-    --panel-3: #21262f;
-    --text: #e9e7e4;
-    --muted: #93939d;
-    --border: #242a34;
+    --bg: #1c1c1e;
+    --panel: #222222;
+    --panel-2: #262628;
+    --panel-3: #303032;
+    --text: #dbdbdb;
+    --muted: #a0a0a0;
+    --border: rgba(250, 250, 250, 0.09);
     --accent: #fbbf24;
-    --accent-soft: #3a2f10;
-    --accent-line: #6b5314;
-    --danger: #f87171;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 22px rgba(0, 0, 0, 0.3);
+    --accent-soft: rgba(251, 191, 36, 0.14);
+    --accent-line: rgba(251, 191, 36, 0.45);
+    --danger: #ef5350;
+    --shadow: none;
   }
 }
 
@@ -139,12 +139,34 @@ button:disabled {
 .search {
   width: 100%;
   margin-bottom: 12px;
-  padding: 8px 11px;
+  padding: 8px 30px 8px 11px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--panel-2);
   outline: none;
   font-size: 13px;
+}
+
+.search-wrap {
+  position: relative;
+}
+
+.search-hint {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .search:focus {
@@ -567,6 +589,9 @@ button:disabled {
 }
 
 .menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   padding: 7px 10px;
   border: 0;
   border-radius: 7px;
@@ -574,6 +599,14 @@ button:disabled {
   text-align: left;
   font-size: 12.5px;
   white-space: nowrap;
+}
+
+.menu-icon {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .menu button:hover:not(:disabled) {

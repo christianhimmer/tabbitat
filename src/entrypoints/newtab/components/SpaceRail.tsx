@@ -67,14 +67,19 @@ export function SpaceRail({
         <span className="brand-name">Tabbitat</span>
       </div>
 
-      <input
-        ref={searchRef}
-        className="search"
-        type="search"
-        value={query}
-        placeholder="Buscar en tus pestañas…"
-        onChange={(event) => onQuery(event.target.value)}
-      />
+      <div className="search-wrap">
+        <input
+          ref={searchRef}
+          className="search"
+          type="search"
+          value={query}
+          placeholder="Buscar en tus pestañas…"
+          onChange={(event) => onQuery(event.target.value)}
+        />
+        <kbd className="search-hint" aria-hidden="true">
+          /
+        </kbd>
+      </div>
 
       <div className="rail-head">
         <h2>Espacios</h2>
