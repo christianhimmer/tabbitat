@@ -1,34 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { setDragTab } from '@/lib/drag';
 import { groupColor } from '@/lib/tabColors';
 import { Favicon } from './Favicon';
-import { requestTabGroups, useOpenTabs, type OpenTab, type TabGroup } from '../hooks/useOpenTabs';
+import { CollapseIcon, SaveIcon, StackIcon } from './icons';
+import { useOpenTabs, type OpenTab, type TabGroup } from '../hooks/useOpenTabs';
 
 interface Props {
   currentWindowId: number | null;
   busy: boolean;
   onDragState: (dragging: boolean) => void;
-  onSaveWindow: () => void;
-  onSaveAndClose: () => void;
+  onClose: () => void;
+  onSaveSession: (windowId: number) => void;
+  onSaveSessionAndClose: (windowId: number) => void;
+  onGroupAll: (windowId: number) => void;
   onSaveGroup: (name: string, color: string, tabs: OpenTab[]) => void;
 }
 
 /**
  * Panel derecho: pestañas abiertas ahora, agrupadas por ventana y por **grupo de
- * pestañas** de Chrome (con su color), que es lo que hace legible una ventana
- * con veinte pestañas.
+ * pestañas** de Chrome (con su color).
+ *
+ * Las acciones de la cabecera van en iconos con tooltip, como en Toby: guardar
+ * la sesión (con la variante de cerrar las pestañas) y agrupar todo.
  */
 export function OpenTabsPanel({
   currentWindowId,
   busy,
   onDragState,
-  onSaveWindow,
-  onSaveAndClose,
+  onClose,
+  onSaveSession,
+  onSaveSessionAndClose,
+  onGroupAll,
   onSaveGroup,
 }: Props) {
   const { tabs, groups, refresh } = useOpenTabs();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (menuFor === null) return;
+    const close = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuFor(null);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [menuFor]);
 
   const toggle = (id: number) =>
     setExpanded((current) => {
@@ -51,10 +69,6 @@ export function OpenTabsPanel({
     const ok = window.confirm(`¿Cerrar las ${groupTabs.length} pestañas de "${group.title || 'este grupo'}"?`);
     if (!ok) return;
     await browser.tabs.remove(groupTabs.map((tab) => tab.id));
-  };
-
-  const enableGroups = async () => {
-    if (await requestTabGroups()) refresh();
   };
 
   const windows = groupByWindow(tabs, groups, currentWindowId);
@@ -92,33 +106,66 @@ export function OpenTabsPanel({
     <aside className="tabs-panel">
       <header className="tabs-head">
         <h2>Pestañas abiertas</h2>
-        <button type="button" className="ghost-icon" title="Actualizar" onClick={refresh}>
-          ↻
+        <button type="button" className="ghost-icon" title="Cerrar panel" onClick={onClose}>
+          <CollapseIcon />
         </button>
       </header>
-
-      <button type="button" className="tabs-save" onClick={onSaveWindow} disabled={busy}>
-        Guardar esta ventana como sesión
-      </button>
-
-      <button type="button" className="tabs-save is-danger" onClick={onSaveAndClose} disabled={busy}>
-        Guardar y cerrar las pestañas
-      </button>
-
-      {groups === null && (
-        <button type="button" className="tabs-enable" onClick={() => void enableGroups()}>
-          Activar colores de grupos de pestañas
-        </button>
-      )}
 
       <div className="tabs-groups">
         {windows.map((win) => (
           <section key={win.windowId} className="tabs-window">
-            <div className="tabs-group-head">
-              <span>{win.label}</span>
-              <span className="tabs-group-count">
-                {win.total} {win.total === 1 ? 'pestaña' : 'pestañas'}
-              </span>
+            <div className="tabs-window-head">
+              <div className="tabs-window-info">
+                <span className="tabs-window-name">{win.label}</span>
+                <span className="tabs-window-count">
+                  {win.total} {win.total === 1 ? 'pestaña' : 'pestañas'}
+                </span>
+              </div>
+
+              <div className="tabs-window-tools" ref={menuFor === win.windowId ? menuRef : undefined}>
+                <button
+                  type="button"
+                  className="tip ghost-icon"
+                  data-tip="Guardar sesión"
+                  disabled={busy || win.total === 0}
+                  onClick={() => setMenuFor(menuFor === win.windowId ? null : win.windowId)}
+                >
+                  <SaveIcon />
+                </button>
+
+                <button
+                  type="button"
+                  className="tip ghost-icon"
+                  data-tip="Agrupar todos"
+                  disabled={busy || win.total === 0}
+                  onClick={() => onGroupAll(win.windowId)}
+                >
+                  <StackIcon />
+                </button>
+
+                {menuFor === win.windowId && (
+                  <div className="menu">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuFor(null);
+                        onSaveSession(win.windowId);
+                      }}
+                    >
+                      Guardar y mantener abiertas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuFor(null);
+                        onSaveSessionAndClose(win.windowId);
+                      }}
+                    >
+                      Guardar y cerrar las pestañas
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             {win.groups.map(({ group, tabs: groupTabs }) => {

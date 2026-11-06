@@ -80,6 +80,33 @@ button:disabled {
   height: 100%;
 }
 
+.shell.is-panel-closed {
+  grid-template-columns: 236px minmax(0, 1fr);
+}
+
+/* Botón para recuperar el panel cuando está cerrado. */
+.panel-reopen {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 76px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.panel-reopen:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
 /* ---------------------------------------------------------------- Riel -- */
 
 .rail {
@@ -778,31 +805,92 @@ button:disabled {
   letter-spacing: 0.02em;
 }
 
-.tabs-save {
-  margin: 0 12px 10px;
-  padding: 7px 10px;
-  border: 1px dashed var(--border);
-  border-radius: 9px;
-  background: transparent;
+/* ---------- Cabecera de ventana ---------- */
+
+.tabs-window-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 6px 4px 8px;
+}
+
+.tabs-window-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tabs-window-name {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
   color: var(--muted);
-  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tabs-save:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.tabs-save.is-danger {
-  margin-top: -6px;
+.tabs-window-count {
   font-size: 11.5px;
-  border-color: transparent;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.tabs-save.is-danger:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: transparent;
+.tabs-window-tools {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+/* ---------- Iconos ---------- */
+
+.icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+/* Tooltip propio: el nativo tarda y no se puede estilar. */
+.tip {
+  position: relative;
+}
+
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #46557a;
+  color: #fff;
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.1s ease;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.tip:hover::after {
+  opacity: 1;
+}
+
+/* Pegado al borde derecho del panel: se ancla a la derecha, no al centro. */
+.tabs-window-tools .tip::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.tabs-window-tools .ghost-icon {
+  width: 24px;
+  height: 24px;
 }
 
 .tabs-groups {
@@ -813,21 +901,6 @@ button:disabled {
 
 .tabs-window {
   margin-bottom: 12px;
-}
-
-.tabs-enable {
-  margin: 0 12px 10px;
-  padding: 7px 10px;
-  border: 1px dashed var(--border);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.tabs-enable:hover {
-  border-color: var(--accent);
-  color: var(--text);
 }
 
 /* ---------- Grupos de pestañas de Chrome ---------- */

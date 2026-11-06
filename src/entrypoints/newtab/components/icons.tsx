@@ -1,0 +1,62 @@
+/**
+ * Iconos propios en SVG, trazo fino de 1.6 px, heredan el color del texto.
+ * Dibujados desde cero: nada de assets de terceros (ADR-001).
+ */
+
+interface Props {
+  className?: string;
+}
+
+const base = {
+  className: 'icon',
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+};
+
+/** Disquete: guardar sesión. */
+export function SaveIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M5 3h11l3 3v15H5z" />
+      <path d="M8 3v6h7V3" />
+      <path d="M8 14h8v7H8z" />
+    </svg>
+  );
+}
+
+/** Capas apiladas: agrupar pestañas. */
+export function StackIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M12 3 3 8l9 5 9-5z" />
+      <path d="m3 13 9 5 9-5" />
+    </svg>
+  );
+}
+
+/** Panel con flecha hacia dentro: cerrar el panel. */
+export function CollapseIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M15 4v16" />
+      <path d="m10 9 3 3-3 3" />
+    </svg>
+  );
+}
+
+/** Flecha hacia dentro: reabrir el panel. */
+export function ExpandIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M15 4v16" />
+      <path d="m13 9-3 3 3 3" />
+    </svg>
+  );
+}

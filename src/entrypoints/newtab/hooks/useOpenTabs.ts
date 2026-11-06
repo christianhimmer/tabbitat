@@ -88,8 +88,7 @@ export function useOpenTabs(): {
   tabs: OpenTab[];
   groups: TabGroup[] | null;
   refresh: () => void;
-} {
-  const [tabs, setTabs] = useState<OpenTab[]>([]);
+} {  const [tabs, setTabs] = useState<OpenTab[]>([]);
   const [groups, setGroups] = useState<TabGroup[] | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -134,13 +133,4 @@ export function useOpenTabs(): {
   }, [refresh]);
 
   return { tabs, groups, refresh };
-}
-
-/** Pide el permiso opcional para leer los grupos de pestañas. */
-export async function requestTabGroups(): Promise<boolean> {
-  try {
-    return await browser.permissions.request({ permissions: ['tabGroups'] });
-  } catch {
-    return false;
-  }
 }

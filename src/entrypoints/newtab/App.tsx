@@ -24,12 +24,13 @@ import { exportFileName, exportToJson } from '@/db/backup';
 import { importAnyFile } from '@/db/toby';
 import type { Card, Space, TabList } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
-import { isSavableUrl } from '@/lib/url';
+import { hostOf, isSavableUrl } from '@/lib/url';
 import { SpaceRail, type Section } from './components/SpaceRail';
 import { CollectionSection } from './components/CollectionSection';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
+import { ExpandIcon } from './components/icons';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
@@ -59,6 +60,7 @@ export default function App() {
   const [dragActive, setDragActive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [editing, setEditing] = useState<Card | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const currentWindowId = useCurrentWindowId();
@@ -235,20 +237,26 @@ export default function App() {
     }
   };
 
-  const saveWindow = async () => {    if (!spaceId) return;
+  /** Pestañas guardables de una ventana concreta. */
+  const windowTabs = async (windowId: number) => {
+    const tabs = await browser.tabs.query({ windowId });
+    return tabs.flatMap((tab) =>
+      tab.id !== undefined && isSavableUrl(tab.url)
+        ? [{ id: tab.id, url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
+        : [],
+    );
+  };
+
+  const saveSession = async (windowId: number) => {
+    if (!spaceId) return;
     setBusy(true);
     try {
-      const tabs = await browser.tabs.query({ currentWindow: true });
-      const inputs = tabs.flatMap((tab) =>
-        isSavableUrl(tab.url)
-          ? [{ url: tab.url, title: tab.title ?? tab.url, favIconUrl: tab.favIconUrl ?? null }]
-          : [],
-      );
-      if (inputs.length === 0) {
-        setToast('No hay pestañas web en esta ventana');
+      const tabs = await windowTabs(windowId);
+      if (tabs.length === 0) {
+        setToast('No hay pestañas web en esa ventana');
         return;
       }
-      const { list, added } = await createSession(spaceId, sessionName(), inputs);
+      const { list, added } = await createSession(spaceId, sessionName(), tabs);
       setSection('sessions');
       setExpanded(new Set([list.id]));
       setQuery('');
@@ -258,39 +266,57 @@ export default function App() {
     }
   };
 
-  const saveWindowAndClose = async () => {
+  const saveSessionAndClose = async (windowId: number) => {
     if (!spaceId) return;
-    const tabs = await browser.tabs.query({ currentWindow: true });
-    const saveable = tabs.filter(
-      (tab): tab is typeof tab & { id: number } => tab.id !== undefined && isSavableUrl(tab.url),
-    );
 
-    if (saveable.length === 0) {
-      setToast('No hay pestañas web en esta ventana');
+    const tabs = await windowTabs(windowId);
+    if (tabs.length === 0) {
+      setToast('No hay pestañas web en esa ventana');
       return;
     }
 
     const ok = window.confirm(
-      `Se guardarán ${saveable.length} pestañas como sesión y se cerrarán.\n\nLa pestaña de Tabbitat queda abierta.\n¿Seguir?`,
+      `Se guardarán ${tabs.length} pestañas como sesión y se cerrarán.\n\nLa pestaña de Tabbitat queda abierta.\n¿Seguir?`,
     );
     if (!ok) return;
 
     setBusy(true);
     try {
-      const { list } = await createSession(
-        spaceId,
-        sessionName(),
-        saveable.map((tab) => ({
-          url: tab.url!,
-          title: tab.title ?? tab.url!,
-          favIconUrl: tab.favIconUrl ?? null,
-        })),
-      );
-      await browser.tabs.remove(saveable.map((tab) => tab.id));
+      const { list } = await createSession(spaceId, sessionName(), tabs);
+      await browser.tabs.remove(tabs.map((tab) => tab.id));
       setSection('sessions');
       setExpanded(new Set([list.id]));
       setQuery('');
-      setToast(`Guardadas y cerradas · ${saveable.length} pestañas`);
+      setToast(`Guardadas y cerradas · ${tabs.length} pestañas`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Agrupa en Chrome todas las pestañas sueltas de una ventana. */
+  const groupAll = async (windowId: number) => {
+    setBusy(true);
+    try {
+      const tabs = await browser.tabs.query({ windowId });
+      const pending = tabs.filter(
+        (tab) => tab.id !== undefined && isSavableUrl(tab.url) && tab.groupId === -1,
+      );
+
+      if (pending.length === 0) {
+        setToast('No hay pestañas sueltas que agrupar');
+        return;
+      }
+
+      const ids = pending.map((tab) => tab.id as number) as [number, ...number[]];
+      const groupId = (await browser.tabs.group({ tabIds: ids })) as unknown as number;
+
+      // Nombre sin IA: si todas son del mismo sitio, ese; si no, "Pestañas".
+      const hosts = [...new Set(pending.map((tab) => hostOf(tab.url ?? '')))].filter(Boolean);
+      await browser.tabGroups.update(groupId, {
+        title: hosts.length === 1 ? hosts[0]! : 'Pestañas',
+      });
+
+      setToast(`${ids.length} pestañas agrupadas`);
     } finally {
       setBusy(false);
     }
@@ -399,7 +425,7 @@ export default function App() {
   // ---------------------------------------------------------------------------
 
   return (
-    <div className={`shell${dragActive ? ' is-dragging' : ''}`}>
+    <div className={`shell${dragActive ? ' is-dragging' : ''}${panelOpen ? '' : ' is-panel-closed'}`}>
       <SpaceRail
         spaces={spaces}
         spaceId={spaceId}
@@ -470,7 +496,12 @@ export default function App() {
                 </button>
               )}
               {section === 'sessions' && (
-                <button type="button" className="button ghost" onClick={() => void saveWindow()} disabled={busy}>
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={() => void saveSession(currentWindowId ?? browser.windows.WINDOW_ID_CURRENT)}
+                  disabled={busy}
+                >
                   + Guardar ventana
                 </button>
               )}
@@ -531,14 +562,27 @@ export default function App() {
         </div>
       </main>
 
-      <OpenTabsPanel
-        currentWindowId={currentWindowId}
-        busy={busy}
-        onDragState={setDragActive}
-        onSaveWindow={() => void saveWindow()}
-        onSaveAndClose={() => void saveWindowAndClose()}
-        onSaveGroup={(name, color, tabs) => void saveGroupAsCollection(name, color, tabs)}
-      />
+      {panelOpen ? (
+        <OpenTabsPanel
+          currentWindowId={currentWindowId}
+          busy={busy}
+          onDragState={setDragActive}
+          onClose={() => setPanelOpen(false)}
+          onSaveSession={(windowId) => void saveSession(windowId)}
+          onSaveSessionAndClose={(windowId) => void saveSessionAndClose(windowId)}
+          onGroupAll={(windowId) => void groupAll(windowId)}
+          onSaveGroup={(name, color, tabs) => void saveGroupAsCollection(name, color, tabs)}
+        />
+      ) : (
+        <button
+          type="button"
+          className="panel-reopen"
+          title="Abrir pestañas"
+          onClick={() => setPanelOpen(true)}
+        >
+          <ExpandIcon />
+        </button>
+      )}
 
       {editing && (
         <TabEditor

@@ -11,11 +11,13 @@ export default defineConfig({
       'El hábitat de tus pestañas. Guarda, organiza y restaura tus pestañas sin cuenta, sin límite y sin telemetría.',
     version: '0.1.0',
 
-    // Mínimo necesario. `tabs` da título, URL y favicon de cada pestaña.
-    permissions: ['storage', 'unlimitedStorage', 'tabs'],
+    // `tabGroups` es obligatorio: el panel derecho muestra los grupos con su
+    // color y el botón "Agrupar todos" los crea. Sin este permiso no hay forma
+    // de leer ni fijar el nombre de un grupo.
+    permissions: ['storage', 'unlimitedStorage', 'tabs', 'tabGroups'],
 
     // Se piden más adelante, solo si el usuario activa esas funciones.
-    optional_permissions: ['tabGroups', 'history'],
+    optional_permissions: ['history'],
 
     icons: {
       16: 'icon/16.png',
