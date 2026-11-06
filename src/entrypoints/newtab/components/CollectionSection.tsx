@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Card, TabList } from '@/db/types';
 import { getDragCard, getDragTab, hasDragCard, hasDragTab, setDragCard, type DragTab } from '@/lib/drag';
+import { DotsIcon, OpenAllIcon, PlusIcon } from './icons';
 import { TabCard } from './TabCard';
 
 interface Props {
@@ -161,23 +162,28 @@ export function CollectionSection({
         <div className="collection-tools" ref={tools} onClick={(event) => event.stopPropagation()}>
           <button
             type="button"
-            className="ghost-icon"
-            title={isSession ? 'Restaurar en ventana nueva' : 'Abrir todas'}
+            className="tip ghost-icon"
+            data-tip={isSession ? 'Restaurar ventana' : 'Abrir todas'}
             onClick={isSession ? onRestore : onOpenAll}
             disabled={cards.length === 0}
           >
-            ↗
-          </button>
-          <button type="button" className="ghost-icon" title="Guardar la pestaña actual aquí" onClick={onSaveCurrent}>
-            ＋
+            <OpenAllIcon />
           </button>
           <button
             type="button"
-            className="ghost-icon"
-            title="Más acciones"
+            className="tip ghost-icon"
+            data-tip="Guardar esta pestaña"
+            onClick={onSaveCurrent}
+          >
+            <PlusIcon />
+          </button>
+          <button
+            type="button"
+            className="tip ghost-icon"
+            data-tip="Más acciones"
             onClick={() => setMenuOpen((value) => !value)}
           >
-            ⋯
+            <DotsIcon />
           </button>
 
           {menuOpen && (

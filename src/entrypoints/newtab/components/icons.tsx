@@ -60,3 +60,35 @@ export function ExpandIcon({ className }: Props) {
     </svg>
   );
 }
+
+/** Flecha saliendo de una caja: abrir todas. */
+export function OpenAllIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M14 4h6v6" />
+      <path d="m20 4-9 9" />
+      <path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />
+    </svg>
+  );
+}
+
+/** Más: añadir la pestaña actual. */
+export function PlusIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+/** Tres puntos: menú de la colección. */
+export function DotsIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </svg>
+  );
+}

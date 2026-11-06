@@ -38,14 +38,14 @@ describe('espacios', () => {
 });
 
 describe('colecciones', () => {
-  it('ordena por posición y respeta el tipo', async () => {
+  it('la más nueva entra arriba', async () => {
     const space = await ensureDefaultSpace();
-    const a = await createList(space.id, 'Trabajo');
-    const b = await createList(space.id, 'Lectura');
+    const first = await createList(space.id, 'Trabajo');
+    const second = await createList(space.id, 'Lectura');
 
     const collections = await listLists(space.id);
-    expect(collections.map((l) => l.name)).toEqual(['Trabajo', 'Lectura']);
-    expect(a.position).toBeLessThan(b.position);
+    expect(collections.map((l) => l.name)).toEqual(['Lectura', 'Trabajo']);
+    expect(second.position).toBeLessThan(first.position);
     expect(await listSessions(space.id)).toEqual([]);
   });
 

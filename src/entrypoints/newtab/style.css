@@ -580,6 +580,24 @@ button:disabled {
   transition: opacity 0.12s ease;
 }
 
+.collection-tools .ghost-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.collection-tools .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* El tooltip del último botón se ancla a la derecha para no salir del panel. */
+.collection-tools .tip:last-of-type::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .collection:hover .collection-tools,
 .collection-tools:focus-within {
   opacity: 1;

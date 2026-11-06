@@ -29,6 +29,12 @@ function maxPosition(rows: ReadonlyArray<{ position: number }>): number {
   return rows.reduce((max, r) => Math.max(max, r.position), 0);
 }
 
+/** Posición para una lista nueva: entra arriba, no al final. */
+function topPosition(rows: ReadonlyArray<{ position: number }>): number {
+  if (rows.length === 0) return POSITION_STEP;
+  return rows.reduce((min, row) => Math.min(min, row.position), rows[0]!.position) - POSITION_STEP;
+}
+
 function alive<T extends { deletedAt: number | null; position: number }>(rows: T[]): T[] {
   return rows.filter((r) => r.deletedAt === null).sort((a, b) => a.position - b.position);
 }
@@ -101,7 +107,7 @@ export async function createList(
     name: uniqueName(name.trim() || 'Sin título', used),
     icon: null,
     color,
-    position: maxPosition(alive(siblings)) + POSITION_STEP,
+    position: topPosition(alive(siblings)),
   };
   await db.lists.add(list);
   return list;

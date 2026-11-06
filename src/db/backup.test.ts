@@ -66,12 +66,15 @@ describe('exportar', () => {
 
     const [space] = file.spaces;
     expect(space?.labels.map((l) => l.name)).toEqual(['Leer']);
+    // Las listas nuevas entran arriba: la sesión se creó después de la colección.
     expect(space?.lists.map((l) => `${l.kind}:${l.name}`)).toEqual([
-      'collection:Dev',
       'session:Ventana · prueba',
+      'collection:Dev',
     ]);
-    expect(space?.lists[0]?.cards.map((c) => c.url)).toEqual(['https://react.dev', 'https://vite.dev']);
-    expect(space?.lists[0]?.cards[0]?.labels).toEqual(['Leer']);
+
+    const dev = space?.lists.find((l) => l.name === 'Dev');
+    expect(dev?.cards.map((c) => c.url)).toEqual(['https://react.dev', 'https://vite.dev']);
+    expect(dev?.cards[0]?.labels).toEqual(['Leer']);
   });
 
   it('no exporta entidades borradas', async () => {
@@ -80,8 +83,8 @@ describe('exportar', () => {
     await deleteCard(card!.id);
 
     const file = await buildExport();
-    const urls = file.spaces[0]?.lists[0]?.cards.map((c) => c.url) ?? [];
-    expect(urls).toEqual(['https://vite.dev']);
+    const dev = file.spaces[0]?.lists.find((l) => l.name === 'Dev');
+    expect(dev?.cards.map((c) => c.url)).toEqual(['https://vite.dev']);
   });
 
   it('el nombre de archivo lleva la fecha', () => {

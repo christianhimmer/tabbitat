@@ -21,6 +21,7 @@ import {
   updateCard,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
+import { loadExpandedLists, saveExpandedLists } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
 import type { Card, Space, TabList } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
@@ -53,6 +54,7 @@ export default function App() {
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('collections');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expandedReady, setExpandedReady] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
@@ -138,6 +140,18 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey);
   }, [query]);
 
+  // Recuerda qué colecciones dejó abiertas el usuario.
+  useEffect(() => {
+    void loadExpandedLists().then((ids) => {
+      setExpanded(new Set(ids));
+      setExpandedReady(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (expandedReady) void saveExpandedLists([...expanded]);
+  }, [expanded, expandedReady]);
+
   const searching = query.trim().length > 0;
   const lists = section === 'sessions' ? spaceSessions : spaceCollections;
   const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
@@ -152,7 +166,6 @@ export default function App() {
 
   const selectSpace = (id: string) => {
     setSpaceId(id);
-    setExpanded(new Set());
     setQuery('');
   };
 
@@ -411,7 +424,6 @@ export default function App() {
         result.cardsSkipped > 0 ? `${result.cardsSkipped} repetidas` : null,
         skipped > 0 ? `${skipped} notas omitidas` : null,
       ].filter((part): part is string => part !== null);
-      setExpanded(new Set());
       setToast(`${source === 'toby' ? 'Toby' : 'Respaldo'} importado: ${parts.join(' · ')}`);
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'No se pudo importar');
@@ -439,7 +451,6 @@ export default function App() {
         onCreateSpace={(name) => void addSpace(name)}
         onSection={(next) => {
           setSection(next);
-          setExpanded(new Set());
           setQuery('');
         }}
         onQuery={setQuery}

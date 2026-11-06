@@ -24,6 +24,21 @@ interface Props {
  * Las acciones de la cabecera van en iconos con tooltip, como en Toby: guardar
  * la sesión (con la variante de cerrar las pestañas) y agrupar todo.
  */
+const COLLAPSED_KEY = 'tabbitat:collapsedGroups';
+
+/** Los grupos arrancan abiertos; se recuerda solo lo que el usuario cierra. */
+function loadCollapsed(): Set<number> {
+  try {
+    const raw = sessionStorage.getItem(COLLAPSED_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((id): id is number => typeof id === 'number'));
+  } catch {
+    return new Set();
+  }
+}
+
 export function OpenTabsPanel({
   currentWindowId,
   busy,
@@ -35,9 +50,17 @@ export function OpenTabsPanel({
   onSaveGroup,
 }: Props) {
   const { tabs, groups, refresh } = useOpenTabs();
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<number>>(loadCollapsed);
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+    } catch {
+      // sessionStorage puede fallar en modo privado; no es crítico.
+    }
+  }, [collapsed]);
 
   useEffect(() => {
     if (menuFor === null) return;
@@ -49,7 +72,7 @@ export function OpenTabsPanel({
   }, [menuFor]);
 
   const toggle = (id: number) =>
-    setExpanded((current) => {
+    setCollapsed((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -170,14 +193,14 @@ export function OpenTabsPanel({
 
             {win.groups.map(({ group, tabs: groupTabs }) => {
               const color = groupColor(group.color);
-              const open = expanded.has(group.id);
+              const open = !collapsed.has(group.id);
 
               return (
                 <div key={`g${group.id}`} className="tab-group" style={{ borderColor: color }}>
                   <div
                     className="tab-group-head"
                     onClick={() => toggle(group.id)}
-                    title="Mostrar u ocultar las pestañas del grupo"
+                    title={open ? 'Ocultar las pestañas del grupo' : 'Mostrar las pestañas del grupo'}
                   >
                     <span className="tab-group-dot" style={{ background: color }} aria-hidden="true" />
                     <span className="tab-group-name">{group.title || 'Grupo sin nombre'}</span>
