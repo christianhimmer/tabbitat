@@ -397,6 +397,135 @@ button:disabled {
   letter-spacing: -0.02em;
 }
 
+/* ---------- Cabecera del espacio ---------- */
+
+.space-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.space-chip {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  flex: none;
+}
+
+.space-head h1 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-sep {
+  width: 1px;
+  height: 15px;
+  background: var(--border);
+  flex: none;
+}
+
+.space-stat {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Barra del tablero ---------- */
+
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.board-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.board-menu {
+  position: relative;
+}
+
+.board-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.board-btn:hover,
+.board-btn.is-open {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.board-btn.is-icon {
+  padding: 6px 9px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.caret {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.board-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.board-pop {
+  top: 34px;
+  left: 0;
+  right: auto;
+  min-width: 196px;
+}
+
+.board-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.swatch.is-none {
+  border: 1px solid var(--border);
+  background: transparent;
+}
+
+.menu button.is-checked {
+  background: var(--panel-2);
+  font-weight: 600;
+}
+
 .muted {
   margin: 3px 0 0;
   font-size: 12.5px;
@@ -705,6 +834,68 @@ button:disabled {
   width: 2px;
   border-radius: 2px;
   background: var(--accent);
+}
+
+/* ---------- Vistas de las pestañas dentro de una colección ---------- */
+
+.tabs-grid.is-compact {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+}
+
+.tabs-grid.is-compact .tab-card {
+  min-height: 42px;
+  padding: 7px 10px;
+  justify-content: center;
+}
+
+.tabs-grid.is-compact .tab-card-foot {
+  display: none;
+}
+
+.tabs-grid.is-grid {
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 8px;
+}
+
+.tabs-grid.is-grid .tab-card {
+  min-height: 64px;
+  padding: 9px 10px;
+}
+
+.tabs-grid.is-grid .tab-card-foot {
+  display: none;
+}
+
+.tabs-grid.is-list {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.tabs-grid.is-list .tab-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+.tabs-grid.is-list .tab-card-top {
+  flex: 1;
+  align-items: center;
+}
+
+.tabs-grid.is-list .tab-card-title {
+  -webkit-line-clamp: 1;
+}
+
+.tabs-grid.is-list .tab-card-foot {
+  flex: none;
+  max-width: 42%;
+}
+
+.tabs-grid.is-list .tab-card-sub {
+  text-align: right;
 }
 
 .tab-card {

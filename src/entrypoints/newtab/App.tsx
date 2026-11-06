@@ -21,17 +21,19 @@ import {
   updateCard,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
-import { loadExpandedLists, saveExpandedLists } from '@/db/uiState';
+import { loadExpandedLists, loadPrefs, saveExpandedLists, savePrefs, type CollectionOrder, type TabsView } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
 import type { Card, Space, TabList } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
 import { SpaceRail, type Section } from './components/SpaceRail';
 import { CollectionSection } from './components/CollectionSection';
+import { CollectionToolbar } from './components/CollectionToolbar';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
 import { ExpandIcon } from './components/icons';
+import { colorFor } from './components/Favicon';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
@@ -55,6 +57,10 @@ export default function App() {
   const [section, setSection] = useState<Section>('collections');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [expandedReady, setExpandedReady] = useState(false);
+  const [order, setOrder] = useState<CollectionOrder>('custom');
+  const [view, setView] = useState<TabsView>('card');
+  const [colorFilter, setColorFilter] = useState<string | null>(null);
+  const [prefsReady, setPrefsReady] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
@@ -152,6 +158,20 @@ export default function App() {
     if (expandedReady) void saveExpandedLists([...expanded]);
   }, [expanded, expandedReady]);
 
+  // Orden, vista y filtro: preferencias locales, también recordadas.
+  useEffect(() => {
+    void loadPrefs().then((prefs) => {
+      setOrder(prefs.order);
+      setView(prefs.view);
+      setColorFilter(prefs.colorFilter);
+      setPrefsReady(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (prefsReady) void savePrefs({ order, view, colorFilter });
+  }, [order, view, colorFilter, prefsReady]);
+
   const searching = query.trim().length > 0;
   const lists = section === 'sessions' ? spaceSessions : spaceCollections;
   const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
@@ -159,6 +179,20 @@ export default function App() {
     () => Object.values(grouped).reduce((total, cards) => total + cards.length, 0),
     [grouped],
   );
+
+  /** Colecciones visibles según filtro de color y orden elegido. */
+  const visibleLists = useMemo(() => {
+    const filtered = colorFilter ? lists.filter((list) => list.color === colorFilter) : lists;
+    if (order === 'custom') return filtered;
+
+    const sorted = [...filtered];
+    if (order === 'alpha') {
+      sorted.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+    }
+    if (order === 'modified') sorted.sort((a, b) => b.updatedAt - a.updatedAt);
+    if (order === 'created') sorted.sort((a, b) => b.createdAt - a.createdAt);
+    return sorted;
+  }, [lists, order, colorFilter]);
 
   // ---------------------------------------------------------------------------
   // Espacios y navegación
@@ -460,70 +494,91 @@ export default function App() {
 
       <main className="canvas">
         <div className="canvas-scroll">
-          <div className="view-head">
-            <div>
-              <h1>{searching ? 'Resultados' : section === 'sessions' ? 'Sesiones' : 'Colecciones'}</h1>
-              <p className="muted">
-                {searching
-                  ? `${results.length} ${results.length === 1 ? 'pestaña' : 'pestañas'} para “${query.trim()}”`
-                  : `${activeSpace ? `${activeSpace.name} · ` : ''}${lists.length} ${
-                      section === 'sessions' ? 'sesiones' : 'colecciones'
-                    } · ${totalTabs} pestañas`}
-              </p>
+          {searching ? (
+            <div className="view-head">
+              <div className="space-head">
+                <h1>Resultados</h1>
+                <span className="space-sep" aria-hidden="true" />
+                <span className="space-stat">
+                  {results.length} {results.length === 1 ? 'pestaña' : 'pestañas'} para “{query.trim()}”
+                </span>
+              </div>
             </div>
-
-            <div className="view-actions">
-              {lists.length > 0 && (
-                <>
-                  <button type="button" className="ghost-icon" title="Expandir todo" onClick={expandAll}>
-                    ⊞
-                  </button>
-                  <button type="button" className="ghost-icon" title="Contraer todo" onClick={collapseAll}>
-                    ⊟
-                  </button>
-                </>
-              )}
-              {creating ? (
-                <form className="inline-create" onSubmit={submitCollection}>
-                  <input
-                    autoFocus
-                    value={draftName}
-                    placeholder="Nombre de la colección"
-                    onChange={(event) => setDraftName(event.target.value)}
-                    onBlur={() => {
-                      if (!draftName.trim()) setCreating(false);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        setDraftName('');
-                        setCreating(false);
-                      }
-                    }}
+          ) : (
+            <>
+              <div className="view-head">
+                <div className="space-head">
+                  <span
+                    className="space-chip"
+                    style={{ background: colorFor(activeSpace?.name ?? '') }}
+                    aria-hidden="true"
                   />
-                </form>
-              ) : (
-                <button type="button" className="button" onClick={() => setCreating(true)}>
-                  + Nueva colección
-                </button>
-              )}
-              {section === 'sessions' && (
-                <button
-                  type="button"
-                  className="button ghost"
-                  onClick={() => void saveSession(currentWindowId ?? browser.windows.WINDOW_ID_CURRENT)}
-                  disabled={busy}
-                >
-                  + Guardar ventana
-                </button>
-              )}
-            </div>
-          </div>
+                  <h1>{activeSpace?.name ?? 'Tus pestañas'}</h1>
+                  <span className="space-sep" aria-hidden="true" />
+                  <span className="space-stat">
+                    {lists.length} {section === 'sessions' ? 'sesiones' : 'colecciones'}
+                  </span>
+                  <span className="space-sep" aria-hidden="true" />
+                  <span className="space-stat">{totalTabs} pestañas</span>
+                </div>
+              </div>
+
+              <div className="board-head">
+                <CollectionToolbar
+                  order={order}
+                  view={view}
+                  colorFilter={colorFilter}
+                  onOrder={setOrder}
+                  onView={setView}
+                  onColorFilter={setColorFilter}
+                  onExpandAll={expandAll}
+                  onCollapseAll={collapseAll}
+                />
+
+                <div className="board-actions">
+                  {creating ? (
+                    <form className="inline-create" onSubmit={submitCollection}>
+                      <input
+                        autoFocus
+                        value={draftName}
+                        placeholder="Nombre de la colección"
+                        onChange={(event) => setDraftName(event.target.value)}
+                        onBlur={() => {
+                          if (!draftName.trim()) setCreating(false);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            setDraftName('');
+                            setCreating(false);
+                          }
+                        }}
+                      />
+                    </form>
+                  ) : (
+                    <button type="button" className="button" onClick={() => setCreating(true)}>
+                      + Nueva colección
+                    </button>
+                  )}
+                  {section === 'sessions' && (
+                    <button
+                      type="button"
+                      className="button ghost"
+                      onClick={() => void saveSession(currentWindowId ?? browser.windows.WINDOW_ID_CURRENT)}
+                      disabled={busy}
+                    >
+                      + Guardar ventana
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
 
           {searching ? (
             results.length === 0 ? (
               <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
             ) : (
-              <div className="tabs-grid">
+              <div className={`tabs-grid is-${view}`}>
                 {results.map((card) => (
                   <TabCard
                     key={card.id}
@@ -545,13 +600,19 @@ export default function App() {
                   : 'Crea una colección y arrastra pestañas desde el panel derecho.'}
               </p>
             </div>
+          ) : visibleLists.length === 0 ? (
+            <div className="empty">
+              <p className="empty-title">Ninguna colección con ese color</p>
+              <p className="empty-text">Cambia el filtro para volver a verlas todas.</p>
+            </div>
           ) : (
             <div className="collections">
-              {lists.map((list) => (
+              {visibleLists.map((list) => (
                 <CollectionSection
                   key={list.id}
                   list={list}
                   cards={grouped[list.id] ?? EMPTY_CARDS}
+                  view={view}
                   expanded={expanded.has(list.id)}
                   dragging={dragActive}
                   onToggle={() => toggle(list.id)}

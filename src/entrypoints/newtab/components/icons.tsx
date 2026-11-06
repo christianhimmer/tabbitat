@@ -92,3 +92,38 @@ export function DotsIcon({ className }: Props) {
     </svg>
   );
 }
+
+/** Puntos de arrastre: orden personalizado. */
+export function DragIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <circle cx="9" cy="6" r="1" />
+      <circle cx="15" cy="6" r="1" />
+      <circle cx="9" cy="12" r="1" />
+      <circle cx="15" cy="12" r="1" />
+      <circle cx="9" cy="18" r="1" />
+      <circle cx="15" cy="18" r="1" />
+    </svg>
+  );
+}
+
+/** Embudo: filtrar. */
+export function FilterIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M3 5h18l-7 8v6l-4 2v-8z" />
+    </svg>
+  );
+}
+
+/** Cuadrícula: vista. */
+export function ViewIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+  );
+}

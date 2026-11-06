@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
 import { createList, ensureDefaultSpace } from './repo';
-import { loadExpandedLists, saveExpandedLists } from './uiState';
+import { DEFAULT_PREFS, loadExpandedLists, loadPrefs, saveExpandedLists, savePrefs } from './uiState';
 
 beforeEach(async () => {
   await db.delete();
@@ -31,5 +31,26 @@ describe('estado de interfaz', () => {
 
     await db.meta.put({ key: 'ui.expandedLists', value: [1, 'x', null] });
     expect(await loadExpandedLists()).toEqual(['x']);
+  });
+});
+
+describe('preferencias del tablero', () => {
+  it('usa los valores por defecto cuando no hay nada guardado', async () => {
+    expect(await loadPrefs()).toEqual(DEFAULT_PREFS);
+  });
+
+  it('guarda y recupera orden, vista y filtro', async () => {
+    await savePrefs({ order: 'alpha', view: 'list', colorFilter: '#3ba55d' });
+    expect(await loadPrefs()).toEqual({ order: 'alpha', view: 'list', colorFilter: '#3ba55d' });
+  });
+
+  it('descarta valores inválidos sin romper', async () => {
+    await db.meta.put({ key: 'ui.prefs', value: { order: 'inventado', view: 7, colorFilter: 3 } });
+    expect(await loadPrefs()).toEqual(DEFAULT_PREFS);
+  });
+
+  it('ignora un valor que no es objeto', async () => {
+    await db.meta.put({ key: 'ui.prefs', value: 'basura' });
+    expect(await loadPrefs()).toEqual(DEFAULT_PREFS);
   });
 });

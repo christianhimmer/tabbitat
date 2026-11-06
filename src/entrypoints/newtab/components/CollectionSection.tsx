@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Card, TabList } from '@/db/types';
+import type { TabsView } from '@/db/uiState';
 import { getDragCard, getDragTab, hasDragCard, hasDragTab, setDragCard, type DragTab } from '@/lib/drag';
 import { DotsIcon, OpenAllIcon, PlusIcon } from './icons';
 import { TabCard } from './TabCard';
@@ -7,6 +8,8 @@ import { TabCard } from './TabCard';
 interface Props {
   list: TabList;
   cards: Card[];
+  /** Cómo se dibujan las pestañas dentro. */
+  view: TabsView;
   expanded: boolean;
   /** Hay una pestaña arrastrándose en este momento. */
   dragging: boolean;
@@ -31,6 +34,7 @@ interface Props {
 export function CollectionSection({
   list,
   cards,
+  view,
   expanded,
   dragging,
   onToggle,
@@ -235,7 +239,7 @@ export function CollectionSection({
           {cards.length === 0 ? (
             <p className="empty-small">Vacía. Arrastra pestañas desde el panel derecho.</p>
           ) : (
-            <div className="tabs-grid">
+            <div className={`tabs-grid is-${view}`}>
               {cards.map((card, index) => (
                 <div
                   key={card.id}
