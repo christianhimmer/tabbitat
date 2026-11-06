@@ -23,7 +23,8 @@ Sin cuenta. Sin límite de pestañas. Sin telemetría.
 | **Sesiones** | guardar la ventana completa y restaurarla en una ventana nueva |
 | **Vista** | tarjetas, compacta, lista o cuadrícula; orden por fecha, nombre o manual |
 | **Respaldo** | exportar/importar JSON propio e importar el export de Toby |
-| **Atajos** | `/` busca, `Esc` limpia, `Ctrl+Enter` guarda el editor |
+| **Ajustes** | perfil, tema, etiquetas, datos de la mesa de trabajo, atajos |
+| **Atajos** | `/` busca, `Esc` limpia, `Ctrl+Enter` guarda, `Alt+]` / `Alt+[` cambian de espacio |
 
 ## Por qué existe
 
