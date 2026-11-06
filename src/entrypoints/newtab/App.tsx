@@ -55,7 +55,7 @@ import { importAnyFile } from '@/db/toby';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
-import { SpaceRail, type Section } from './components/SpaceRail';
+import { SpaceRail } from './components/SpaceRail';
 import { CollectionSection } from './components/CollectionSection';
 import { CollectionToolbar } from './components/CollectionToolbar';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
@@ -99,7 +99,6 @@ function nextColor(current: string | null): string {
 export default function App() {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [spaceId, setSpaceId] = useState<string | null>(null);
-  const [section, setSection] = useState<Section>('collections');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [expandedReady, setExpandedReady] = useState(false);
   const [order, setOrder] = useState<CollectionOrder>('custom');
@@ -160,12 +159,6 @@ export default function App() {
     EMPTY_LISTS,
   );
 
-  const sessions = useLiveQuery(
-    () => (spaceId ? listSessions(spaceId) : Promise.resolve(EMPTY_LISTS)),
-    [spaceId],
-    EMPTY_LISTS,
-  );
-
   const grouped = useLiveQuery(
     () => (spaceId ? cardsByList(spaceId) : Promise.resolve(EMPTY_GROUPED)),
     [spaceId],
@@ -185,11 +178,6 @@ export default function App() {
     [collections, spaceId],
   );
 
-  const spaceSessions = useMemo(
-    () => sessions.filter((list) => list.spaceId === spaceId),
-    [sessions, spaceId],
-  );
-
   const results = useLiveQuery(
     () => (spaceId && query.trim() ? searchCards(spaceId, query) : Promise.resolve(EMPTY_CARDS)),
     [spaceId, query],
@@ -198,9 +186,9 @@ export default function App() {
 
   const listNames = useMemo(() => {
     const map = new Map<string, string>();
-    for (const list of [...spaceCollections, ...spaceSessions]) map.set(list.id, list.name);
+    for (const list of spaceCollections) map.set(list.id, list.name);
     return map;
-  }, [spaceCollections, spaceSessions]);
+  }, [spaceCollections]);
 
   useEffect(() => {
     if (!toast) return;
@@ -264,23 +252,25 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  // Alt + ] / Alt + [ cambia de espacio, como en Toby.
+  // Alt + 1…9 salta al espacio de esa posición. Los dígitos existen en todos
+  // los teclados; los corchetes no (en español van con AltGr).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || (event.key !== ']' && event.key !== '[')) return;
-      if (spaces.length < 2) return;
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      const position = Number(event.key);
+      if (!Number.isInteger(position) || position < 1 || position > 9) return;
+
+      const target = spaces[position - 1];
+      if (!target) return;
       event.preventDefault();
-      const index = spaces.findIndex((space) => space.id === spaceId);
-      const delta = event.key === ']' ? 1 : -1;
-      const next = spaces[(index + delta + spaces.length) % spaces.length];
-      if (next) selectSpace(next.id);
+      selectSpace(target.id);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [spaces, spaceId]);
+  }, [spaces]);
 
   const searching = query.trim().length > 0;
-  const lists = section === 'sessions' ? spaceSessions : spaceCollections;
+  const lists = spaceCollections;
   const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
   const currentWorkspace = workspaces.find((item) => item.id === workspaceId) ?? null;
   const totalTabs = useMemo(
@@ -348,7 +338,6 @@ export default function App() {
   const addSpace = async (name: string) => {
     const space = await createSpace(name, workspaceId ?? undefined);
     selectSpace(space.id);
-    setSection('collections');
     setToast(`Espacio "${space.name}" creado`);
   };
 
@@ -484,8 +473,7 @@ export default function App() {
         list.id,
         groupTabs.map((tab) => ({ url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl })),
       );
-      setSection('collections');
-      setExpanded(new Set([list.id]));
+        setExpanded(new Set([list.id]));
       setQuery('');
       setToast(
         `Grupo guardado · ${added} pestañas${skipped > 0 ? ` · ${skipped} repetidas` : ''}`,
@@ -514,11 +502,15 @@ export default function App() {
         setToast('No hay pestañas web en esa ventana');
         return;
       }
-      const { list, added } = await createSession(spaceId, sessionName(), tabs);
-      setSection('sessions');
+      const list = await createList(spaceId, sessionName());
+      const { added } = await addCards(
+        list.id,
+        tabs.map((tab) => ({ url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl })),
+        { allowDuplicates: true },
+      );
       setExpanded(new Set([list.id]));
       setQuery('');
-      setToast(`Sesión guardada · ${added} pestañas`);
+      setToast(`Ventana guardada · ${added} pestañas`);
     } finally {
       setBusy(false);
     }
@@ -540,9 +532,13 @@ export default function App() {
 
     setBusy(true);
     try {
-      const { list } = await createSession(spaceId, sessionName(), tabs);
+      const list = await createList(spaceId, sessionName());
+      await addCards(
+        list.id,
+        tabs.map((tab) => ({ url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl })),
+        { allowDuplicates: true },
+      );
       await browser.tabs.remove(tabs.map((tab) => tab.id));
-      setSection('sessions');
       setExpanded(new Set([list.id]));
       setQuery('');
       setToast(`Guardadas y cerradas · ${tabs.length} pestañas`);
@@ -587,7 +583,6 @@ export default function App() {
   const addCollection = async (name: string) => {
     if (!spaceId) return;
     const list = await createList(spaceId, name);
-    setSection('collections');
     setExpanded(new Set([list.id]));
     setQuery('');
     setCreating(false);
@@ -647,7 +642,7 @@ export default function App() {
   const dropListOn = async (sourceId: string, target: TabList, zone: 'before' | 'after' | 'merge') => {
     if (sourceId === target.id) return;
 
-    const source = [...spaceCollections, ...spaceSessions].find((list) => list.id === sourceId);
+    const source = spaceCollections.find((list) => list.id === sourceId);
     if (!source || source.kind !== target.kind) return;
 
     if (zone === 'merge') {
@@ -815,22 +810,17 @@ export default function App() {
         workspace={currentWorkspace}
         spaces={spaces}
         spaceId={spaceId}
-        section={section}
         query={query}
         collectionCount={spaceCollections.length}
-        sessionCount={spaceSessions.length}
         userName={profile.name}
         avatarColor={profile.avatarColor}
+        avatarImage={profile.avatarImage}
         searchRef={searchRef}
         onSelectSpace={selectSpace}
         onCreateSpace={(name) => void addSpace(name)}
         onSelectWorkspace={selectWorkspace}
         onCreateWorkspace={(name) => void addWorkspace(name)}
         onSortSpaces={() => void sortSpacesByName().then(() => setToast('Espacios ordenados'))}
-        onSection={(next) => {
-          setSection(next);
-          setQuery('');
-        }}
         onQuery={setQuery}
         onOpenSettings={() => openSettings('profile')}
         onOpenWorkspace={() => openSettings('workspace')}
@@ -920,7 +910,7 @@ export default function App() {
                       </button>
                       <span className="space-sep" aria-hidden="true" />
                       <span className="space-stat">
-                        {lists.length} {section === 'sessions' ? 'sesiones' : 'colecciones'}
+                        {lists.length} {lists.length === 1 ? 'colección' : 'colecciones'}
                       </span>
                       <span className="space-sep" aria-hidden="true" />
                       <span className="space-stat">{totalTabs} pestañas</span>
@@ -968,16 +958,7 @@ export default function App() {
                       + Nueva colección
                     </button>
                   )}
-                  {section === 'sessions' && (
-                    <button
-                      type="button"
-                      className="button ghost"
-                      onClick={() => void saveSession(currentWindowId ?? browser.windows.WINDOW_ID_CURRENT)}
-                      disabled={busy}
-                    >
-                      + Guardar ventana
-                    </button>
-                  )}
+
                 </div>
               </div>
             </>
@@ -1004,12 +985,8 @@ export default function App() {
             )
           ) : lists.length === 0 ? (
             <div className="empty">
-              <p className="empty-title">{section === 'sessions' ? 'Aún no hay sesiones' : 'Tu hábitat está vacío'}</p>
-              <p className="empty-text">
-                {section === 'sessions'
-                  ? 'Guarda la ventana actual con “Guardar ventana”.'
-                  : 'Crea una colección y arrastra pestañas desde el panel derecho.'}
-              </p>
+              <p className="empty-title">Tu hábitat está vacío</p>
+              <p className="empty-text">Crea una colección y arrastra pestañas desde el panel derecho.</p>
             </div>
           ) : visibleLists.length === 0 ? (
             <div className="empty">

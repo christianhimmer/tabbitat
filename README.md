@@ -20,7 +20,7 @@ Sin cuenta. Sin límite de pestañas. Sin telemetría.
 | **Arrastrar** | pestaña abierta → colección; pestaña guardada → otra colección o reordenar; colección → reordenar o fusionar |
 | **Selección** | múltiple y excluyente (pestañas o colecciones); mover, combinar, exportar, borrar |
 | **Etiquetas** | por pestaña, se escriben separadas por coma o se eligen de las existentes |
-| **Sesiones** | guardar la ventana completa y restaurarla en una ventana nueva |
+| **Ventana completa** | guardar todas las pestañas abiertas como una colección (o guardarlas y cerrarlas) |
 | **Vista** | tarjetas, compacta, lista o cuadrícula; orden por fecha, nombre o manual |
 | **Respaldo** | exportar/importar JSON propio e importar el export de Toby |
 | **Ajustes** | perfil, tema, etiquetas, datos de la mesa de trabajo, atajos |
@@ -39,6 +39,9 @@ nada a ningún servidor: tus pestañas viven en tu navegador.
 3. **Tus datos son tuyos.** Exportación en JSON abierto, siempre disponible.
 4. **Sin telemetría.** Cero analytics, cero llamadas a dominios de terceros.
 5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`, `tabGroups`.
+
+Tipografía: **Poppins**, empaquetada con la extensión (SIL OFL 1.1, ver
+`public/fonts/OFL.txt`). Nada de CDNs: la extensión funciona sin conexión.
 
 El servidor de sincronización (para espacios compartidos con familia o equipo) es
 **opcional** y se instala aparte, en tu propia infraestructura. Ver *Roadmap*.

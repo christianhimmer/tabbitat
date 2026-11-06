@@ -1,3 +1,33 @@
+/* Poppins (SIL OFL 1.1) empaquetada: nada de CDN, la extensión es offline. */
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/poppins-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/poppins-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/poppins-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/poppins-700.woff2') format('woff2');
+}
+
 :root {
   --bg: #f0ede8;
   --panel: #ffffff;
@@ -14,9 +44,10 @@
   --shadow: 0 1px 2px rgba(28, 25, 23, 0.05), 0 6px 16px rgba(28, 25, 23, 0.05);
 
   color-scheme: light dark;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
+  font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.6;
+  letter-spacing: 0.005em;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -114,7 +145,7 @@ button:disabled {
   padding: 0;
   border: 1px solid var(--border);
   border-right: 0;
-  border-radius: 10px 0 0 10px;
+  border-radius: 12px 0 0 10px;
   background: var(--panel);
   color: var(--muted);
 }
@@ -151,7 +182,7 @@ button:disabled {
   width: 26px;
   height: 26px;
   padding: 0 5px;
-  border-radius: 7px;
+  border-radius: 9px;
   background: #0f172a;
   flex: none;
 }
@@ -175,7 +206,7 @@ button:disabled {
 }
 
 .brand-name {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -185,10 +216,10 @@ button:disabled {
   margin-bottom: 12px;
   padding: 8px 30px 8px 11px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--panel-2);
   outline: none;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .search-wrap {
@@ -208,7 +239,7 @@ button:disabled {
   border-radius: 4px;
   color: var(--muted);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
   pointer-events: none;
 }
@@ -227,7 +258,7 @@ button:disabled {
 
 .rail-head h2 {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -242,10 +273,10 @@ button:disabled {
   width: 100%;
   padding: 6px 9px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
   outline: none;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .rail-nav {
@@ -263,10 +294,10 @@ button:disabled {
   width: 100%;
   padding: 7px 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .rail-item:hover {
@@ -302,14 +333,14 @@ button:disabled {
 .rail-badge,
 .rail-count {
   flex: none;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .rail-hint {
   margin: 4px 8px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
@@ -324,7 +355,7 @@ button:disabled {
   align-items: center;
   gap: 7px;
   padding: 0 8px 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -339,7 +370,7 @@ button:disabled {
 
 .favicon {
   flex: none;
-  border-radius: 5px;
+  border-radius: 7px;
   object-fit: contain;
   background: var(--panel-2);
 }
@@ -362,10 +393,10 @@ button:disabled {
   flex: 1;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   text-align: center;
   cursor: pointer;
 }
@@ -409,7 +440,7 @@ button:disabled {
 
 .view-head h1 {
   margin: 0;
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
@@ -426,13 +457,13 @@ button:disabled {
 .space-chip {
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: 9px;
   flex: none;
 }
 
 .space-head h1 {
   margin: 0;
-  font-size: 23px;
+  font-size: 24px;
   font-weight: 650;
   letter-spacing: -0.02em;
   overflow: hidden;
@@ -448,7 +479,7 @@ button:disabled {
 }
 
 .space-stat {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -481,7 +512,7 @@ button:disabled {
   border-bottom: 2px solid var(--accent);
   background: transparent;
   color: var(--text);
-  font-size: 22px;
+  font-size: 23px;
   font-weight: 650;
   letter-spacing: -0.02em;
   outline: none;
@@ -545,10 +576,10 @@ button:disabled {
   gap: 7px;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -560,12 +591,12 @@ button:disabled {
 
 .board-btn.is-icon {
   padding: 6px 9px;
-  font-size: 15px;
+  font-size: 15.5px;
   line-height: 1;
 }
 
 .caret {
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.7;
 }
 
@@ -620,10 +651,10 @@ button:disabled {
   width: 100%;
   padding: 7px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -651,7 +682,7 @@ button:disabled {
 .menu-empty {
   margin: 0;
   padding: 9px 10px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
@@ -659,7 +690,7 @@ button:disabled {
 
 .menu-label {
   padding: 9px 10px 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -680,7 +711,7 @@ button:disabled {
 
 .muted {
   margin: 3px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -693,19 +724,19 @@ button:disabled {
   width: 230px;
   padding: 7px 11px;
   border: 1px solid var(--accent);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--panel);
   outline: none;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .button {
   padding: 7px 13px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--accent);
   color: #1c1917;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
@@ -735,10 +766,10 @@ button:disabled {
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1;
 }
 
@@ -769,7 +800,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
   padding: 9px 8px;
-  border-radius: 10px;
+  border-radius: 12px;
   min-height: 50px;
   cursor: pointer;
   transition: background 0.12s ease;
@@ -804,7 +835,7 @@ button:disabled {
 .collection.is-drop-merge {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .collection-check {
@@ -813,7 +844,7 @@ button:disabled {
   flex: none;
   padding: 0;
   border: 1.5px solid var(--border);
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
   opacity: 0;
   transition: opacity 0.1s ease;
@@ -837,7 +868,7 @@ button:disabled {
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   font-size: 16px;
@@ -863,7 +894,7 @@ button:disabled {
 
 .collection-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
   line-height: 1.35;
   overflow: hidden;
@@ -882,7 +913,7 @@ button:disabled {
 
 .collection-meta {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -891,9 +922,9 @@ button:disabled {
   min-width: 0;
   padding: 5px 9px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--panel);
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
   outline: none;
 }
@@ -909,7 +940,7 @@ button:disabled {
 .collection-tools .ghost-icon {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .collection-tools .icon {
@@ -937,7 +968,7 @@ button:disabled {
   border-radius: 999px;
   background: var(--accent);
   color: #1c1917;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   opacity: 0;
   pointer-events: none;
@@ -963,7 +994,7 @@ button:disabled {
   min-width: 194px;
   padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 13px;
   background: var(--panel);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
 }
@@ -974,10 +1005,10 @@ button:disabled {
   gap: 9px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -986,7 +1017,7 @@ button:disabled {
   flex: none;
   text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .menu button:hover:not(:disabled) {
@@ -1104,7 +1135,7 @@ button:disabled {
   min-height: 96px;
   padding: 11px 12px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 13px;
   background: var(--panel-2);
   cursor: pointer;
   min-width: 0;
@@ -1154,7 +1185,7 @@ button:disabled {
   height: 20px;
   padding: 0;
   border: 1.5px solid var(--border);
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
   opacity: 0;
   transition: opacity 0.1s ease;
@@ -1186,7 +1217,7 @@ button:disabled {
   content: '✓';
   display: block;
   color: #1c1917;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1;
   text-align: center;
@@ -1218,7 +1249,7 @@ button:disabled {
 
 .tab-card-title {
   flex: 1;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 560;
   line-height: 1.35;
   display: -webkit-box;
@@ -1235,7 +1266,7 @@ button:disabled {
 }
 
 .tab-card-sub {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1250,7 +1281,7 @@ button:disabled {
 }
 
 .tab-card-list {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--accent);
 }
 
@@ -1283,7 +1314,7 @@ button:disabled {
 
 .tabs-head h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 650;
   letter-spacing: 0.02em;
 }
@@ -1305,7 +1336,7 @@ button:disabled {
 }
 
 .tabs-window-name {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1316,7 +1347,7 @@ button:disabled {
 }
 
 .tabs-window-count {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1347,10 +1378,10 @@ button:disabled {
   top: calc(100% + 6px);
   left: 50%;
   padding: 5px 9px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #46557a;
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
   opacity: 0;
@@ -1400,7 +1431,7 @@ button:disabled {
   align-items: center;
   gap: 6px;
   padding: 5px 6px;
-  border-radius: 7px;
+  border-radius: 9px;
   cursor: pointer;
 }
 
@@ -1417,7 +1448,7 @@ button:disabled {
 
 .tab-group-name {
   flex: 1;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1425,7 +1456,7 @@ button:disabled {
 }
 
 .tab-group-count {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1447,7 +1478,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   padding: 6px 6px 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1465,7 +1496,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
   padding: 6px 7px;
-  border-radius: 8px;
+  border-radius: 10px;
   min-width: 0;
   cursor: grab;
 }
@@ -1480,7 +1511,7 @@ button:disabled {
 
 .open-tab-title {
   flex: 1;
-  font-size: 12.5px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1508,20 +1539,20 @@ button:disabled {
 
 .empty-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
 }
 
 .empty-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .empty-small {
   padding: 8px 2px;
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 
@@ -1533,10 +1564,10 @@ button:disabled {
   bottom: 24px;
   transform: translateX(-50%);
   padding: 9px 16px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #1c1917;
   color: #fafaf9;
-  font-size: 13px;
+  font-size: 13.5px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   animation: toast-in 0.16s ease-out;
   z-index: 20;
@@ -1572,7 +1603,7 @@ button:disabled {
   gap: 3px;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--panel);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
   z-index: 32;
@@ -1580,7 +1611,7 @@ button:disabled {
 
 .selection-count {
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1594,9 +1625,9 @@ button:disabled {
 .selection-action {
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1618,7 +1649,7 @@ button:disabled {
   align-items: center;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--bg);
 }
 
@@ -1629,7 +1660,7 @@ button:disabled {
   border: 0;
   background: transparent;
   outline: none;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .tag-chip {
@@ -1640,7 +1671,7 @@ button:disabled {
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--accent-soft);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .tag-chip button {
@@ -1648,7 +1679,7 @@ button:disabled {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1;
   cursor: pointer;
 }
@@ -1695,11 +1726,11 @@ button:disabled {
 }
 
 .export-text strong {
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .export-text span {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1722,7 +1753,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--panel);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   overflow: hidden;
@@ -1745,7 +1776,7 @@ button:disabled {
 
 .modal-heading h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 620;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1753,7 +1784,7 @@ button:disabled {
 }
 
 .modal-heading span {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1775,7 +1806,7 @@ button:disabled {
 }
 
 .field > span {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1788,10 +1819,10 @@ button:disabled {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--bg);
   outline: none;
-  font-size: 13px;
+  font-size: 13.5px;
   resize: vertical;
 }
 
@@ -1803,7 +1834,7 @@ button:disabled {
 
 .field-hint {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1818,7 +1849,7 @@ button:disabled {
 
 .button-hint {
   margin-left: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   opacity: 0.55;
 }
@@ -1847,7 +1878,7 @@ button:disabled {
 .confirm-body {
   margin: 0;
   padding: 6px 18px 20px;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.55;
 }
 
@@ -1884,7 +1915,7 @@ button:disabled {
   padding: 7px 9px;
   margin-bottom: 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 11px;
   background: transparent;
   text-align: left;
 }
@@ -1896,12 +1927,12 @@ button:disabled {
 .workspace-chip {
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: 9px;
   flex: none;
 }
 
 .workspace-name {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1922,9 +1953,9 @@ button:disabled {
   margin: 2px 0 6px;
   padding: 6px 9px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--panel-2);
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
 }
 
@@ -1935,7 +1966,7 @@ button:disabled {
   width: 100%;
   padding: 7px 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
 }
@@ -1945,7 +1976,7 @@ button:disabled {
 }
 
 .rail-user-name {
-  font-size: 13px;
+  font-size: 13.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1959,7 +1990,7 @@ button:disabled {
   border-radius: 50%;
   flex: none;
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -1972,7 +2003,7 @@ button:disabled {
 .workspace-chip.is-big {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 /* --------------------------------------------------------------- Ajustes -- */
@@ -1982,7 +2013,7 @@ button:disabled {
   width: min(960px, 100%);
   height: min(660px, 86vh);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--panel);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
   overflow: hidden;
@@ -2004,7 +2035,7 @@ button:disabled {
 .settings-group-title {
   display: block;
   padding: 0 9px 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2016,10 +2047,10 @@ button:disabled {
   width: 100%;
   padding: 7px 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--text);
 }
 
@@ -2060,7 +2091,7 @@ button:disabled {
 
 .settings-sub {
   margin: 20px 0 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2084,18 +2115,18 @@ button:disabled {
 }
 
 .settings-row-text strong {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 560;
 }
 
 .settings-row-text span {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
 .settings-note {
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--muted);
 }
@@ -2103,7 +2134,7 @@ button:disabled {
 .segmented {
   display: flex;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 11px;
   overflow: hidden;
   flex: none;
 }
@@ -2112,7 +2143,7 @@ button:disabled {
   padding: 6px 11px;
   border: 0;
   background: transparent;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
@@ -2165,11 +2196,11 @@ button:disabled {
 }
 
 .profile-text strong {
-  font-size: 15px;
+  font-size: 15.5px;
 }
 
 .profile-text span {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
@@ -2190,10 +2221,10 @@ button:disabled {
   flex: 1;
   padding: 8px 11px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 11px;
   background: var(--bg);
   outline: none;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .tag-list {
@@ -2223,13 +2254,13 @@ button:disabled {
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 13px;
+  font-size: 13.5px;
   text-align: left;
 }
 
 .tag-usage {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -2237,9 +2268,9 @@ button:disabled {
   flex: 1;
   padding: 4px 8px;
   border: 1px solid var(--accent);
-  border-radius: 7px;
+  border-radius: 9px;
   background: var(--bg);
-  font-size: 13px;
+  font-size: 13.5px;
   outline: none;
 }
 
@@ -2264,16 +2295,16 @@ button:disabled {
   gap: 14px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .shortcut-list kbd {
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--panel-2);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -2290,7 +2321,7 @@ button:disabled {
 }
 
 .about-hero span {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
@@ -2298,7 +2329,7 @@ button:disabled {
   width: 44px;
   height: 44px;
   padding: 0 8px;
-  border-radius: 11px;
+  border-radius: 13px;
 }
 
 /* ------------------------------------------------- Mesa de trabajo: logo -- */
@@ -2310,7 +2341,7 @@ button:disabled {
 .workspace-logo {
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: 9px;
   object-fit: cover;
   flex: none;
 }
@@ -2318,7 +2349,7 @@ button:disabled {
 .workspace-logo.is-big {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 .avatar.is-photo {
@@ -2337,6 +2368,55 @@ button:disabled {
   border: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 12.5px;
   text-align: left;
+}
+
+
+/* ------------------------------------------- Riel: ajustes y avatar -- */
+
+.rail-settings .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+
+.rail-settings {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.rail-foot .rail-item,
+.rail-user {
+  font-size: 13.5px;
+}
+
+.avatar.is-rail {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* ------------------------------------------ Ajustes: mas aire entre grupos -- */
+
+.settings-group {
+  margin-bottom: 26px;
+}
+
+.settings-group + .settings-group {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-group-title {
+  margin-bottom: 4px;
+}
+
+.settings-row {
+  padding: 13px 0;
+}
+
+.settings-content {
+  padding-bottom: 28px;
 }

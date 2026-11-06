@@ -149,7 +149,7 @@ export function OpenTabsPanel({
                 <button
                   type="button"
                   className="tip ghost-icon"
-                  data-tip="Guardar sesión"
+                  data-tip="Guardar ventana"
                   disabled={busy || win.total === 0}
                   onClick={() => setMenuFor(menuFor === win.windowId ? null : win.windowId)}
                 >
@@ -175,7 +175,7 @@ export function OpenTabsPanel({
                         onSaveSession(win.windowId);
                       }}
                     >
-                      Guardar y mantener abiertas
+                      Guardar como colección
                     </button>
                     <button
                       type="button"

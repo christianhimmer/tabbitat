@@ -1,27 +1,24 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Space, Workspace } from '@/db/types';
 import { colorFor } from './Favicon';
-
-export type Section = 'collections' | 'sessions';
+import { GearIcon } from './icons';
 
 interface Props {
   workspaces: Workspace[];
   workspace: Workspace | null;
   spaces: Space[];
   spaceId: string | null;
-  section: Section;
   query: string;
   collectionCount: number;
-  sessionCount: number;
   userName: string;
   avatarColor: string | null;
+  avatarImage: string | null;
   searchRef?: React.RefObject<HTMLInputElement | null>;
   onSelectSpace: (id: string) => void;
   onCreateSpace: (name: string) => void;
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace: (name: string) => void;
   onSortSpaces: () => void;
-  onSection: (section: Section) => void;
   onQuery: (query: string) => void;
   onOpenSettings: () => void;
   onOpenWorkspace: () => void;
@@ -36,18 +33,16 @@ export function SpaceRail({
   workspace,
   spaces,
   spaceId,
-  section,
   query,
-  sessionCount,
   userName,
   avatarColor,
+  avatarImage,
   searchRef,
   onSelectSpace,
   onCreateSpace,
   onSelectWorkspace,
   onCreateWorkspace,
   onSortSpaces,
-  onSection,
   onQuery,
   onOpenSettings,
   onOpenWorkspace,
@@ -175,20 +170,6 @@ export function SpaceRail({
         </kbd>
       </div>
 
-      <nav className="rail-nav">
-        <button
-          type="button"
-          className={`rail-item${section === 'sessions' ? ' is-active' : ''}`}
-          onClick={() => onSection('sessions')}
-        >
-          <span className="rail-icon" aria-hidden="true">
-            ◫
-          </span>
-          <span className="rail-label">Sesiones</span>
-          <span className="rail-count">{sessionCount}</span>
-        </button>
-      </nav>
-
       <div className="rail-head" ref={menuRef}>
         <h2>Espacios</h2>
         <button
@@ -278,7 +259,7 @@ export function SpaceRail({
           <button
             key={space.id}
             type="button"
-            className={`rail-item${space.id === spaceId && section === 'collections' ? ' is-active' : ''}`}
+            className={`rail-item${space.id === spaceId ? ' is-active' : ''}`}
             onClick={() => onSelectSpace(space.id)}
           >
             <span
@@ -299,21 +280,23 @@ export function SpaceRail({
       </nav>
 
       <div className="rail-foot">
-        <button type="button" className="rail-item" onClick={onOpenSettings}>
-          <span className="rail-icon" aria-hidden="true">
-            ⚙
-          </span>
+        <button type="button" className="rail-item rail-settings" onClick={onOpenSettings}>
+          <GearIcon />
           <span className="rail-label">Ajustes</span>
         </button>
 
         <button type="button" className="rail-user" onClick={onOpenSettings}>
-          <span
-            className="avatar"
-            style={{ background: avatarColor ?? colorFor(userName) }}
-            aria-hidden="true"
-          >
-            {userName.trim().charAt(0).toUpperCase() || '?'}
-          </span>
+          {avatarImage ? (
+            <img className="avatar is-photo is-rail" src={avatarImage} alt="" />
+          ) : (
+            <span
+              className="avatar"
+              style={{ background: avatarColor ?? colorFor(userName) }}
+              aria-hidden="true"
+            >
+              {userName.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+          )}
           <span className="rail-user-name">{userName}</span>
         </button>
       </div>

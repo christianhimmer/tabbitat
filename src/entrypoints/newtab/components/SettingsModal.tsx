@@ -547,8 +547,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Buscar', '/'],
   ['Cerrar ventanas', 'Esc'],
   ['Guardar en el editor', 'Ctrl + Enter'],
-  ['Espacio siguiente', 'Alt + ]'],
-  ['Espacio anterior', 'Alt + ['],
+  ['Ir al espacio 1…9', 'Alt + 1…9'],
 ];
 
 function ShortcutsSection() {
