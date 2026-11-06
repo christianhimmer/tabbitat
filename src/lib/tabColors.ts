@@ -22,3 +22,34 @@ export function groupColor(color: string | undefined): string {
   if (!color) return GROUP_COLORS.grey!;
   return GROUP_COLORS[color] ?? GROUP_COLORS.grey!;
 }
+
+/** Nombres en español para los menús. */
+export const COLOR_NAMES: Record<string, string> = {
+  grey: 'Gris',
+  blue: 'Azul',
+  red: 'Rojo',
+  yellow: 'Amarillo',
+  green: 'Verde',
+  pink: 'Rosa',
+  purple: 'Morado',
+  cyan: 'Celeste',
+  orange: 'Naranja',
+};
+
+export interface ColorOption {
+  name: string;
+  label: string;
+  hex: string;
+}
+
+export const COLOR_OPTIONS: ColorOption[] = Object.entries(GROUP_COLORS).map(([name, hex]) => ({
+  name,
+  label: COLOR_NAMES[name] ?? name,
+  hex,
+}));
+
+/** Etiqueta legible de un hex, para el botón del filtro. */
+export function colorLabel(hex: string | null): string | null {
+  if (!hex) return null;
+  return COLOR_OPTIONS.find((option) => option.hex === hex)?.label ?? null;
+}

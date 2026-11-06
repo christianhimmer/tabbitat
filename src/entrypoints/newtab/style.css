@@ -437,6 +437,70 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.space-pencil {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.view-head:hover .space-pencil,
+.space-pencil:focus-visible {
+  opacity: 1;
+}
+
+/* ---------- Editar el espacio ---------- */
+
+.space-edit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.space-edit input {
+  min-width: 180px;
+  padding: 3px 6px;
+  border: 0;
+  border-bottom: 2px solid var(--accent);
+  background: transparent;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+
+.space-chip.is-editable {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.space-palette {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.swatch-btn {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch-btn.is-none {
+  background: transparent;
+  border-color: var(--border);
+}
+
+.swatch-btn.is-checked {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
 /* ---------- Barra del tablero ---------- */
 
 .board-head {
@@ -524,6 +588,77 @@ button:disabled {
 .menu button.is-checked {
   background: var(--panel-2);
   font-weight: 600;
+}
+
+/* ---------- Submenús del filtro ---------- */
+
+.menu-sub {
+  position: relative;
+}
+
+.menu-sub-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.menu-sub-trigger:hover {
+  background: var(--panel-2);
+}
+
+.menu-sub-trigger .caret {
+  margin-left: auto;
+}
+
+.submenu {
+  display: none;
+  position: absolute;
+  top: -6px;
+  left: calc(100% - 4px);
+  right: auto;
+  min-width: 170px;
+}
+
+.menu-sub:hover .submenu {
+  display: flex;
+}
+
+.menu-empty {
+  margin: 0;
+  padding: 9px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- Color de la colección ---------- */
+
+.menu-label {
+  padding: 9px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.menu-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 10px 9px;
+}
+
+.menu-colors .swatch-btn {
+  width: 18px;
+  height: 18px;
 }
 
 .muted {
@@ -623,6 +758,14 @@ button:disabled {
   transition: background 0.12s ease;
 }
 
+.collection-head[draggable='true'] {
+  cursor: grab;
+}
+
+.collection-head[draggable='true']:active {
+  cursor: grabbing;
+}
+
 .collection-head:hover {
   background: var(--panel-2);
 }
@@ -630,6 +773,21 @@ button:disabled {
 .collection.is-over .collection-head {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Arrastrando una colección: línea de inserción o resalte de fusión. */
+.collection.is-drop-before {
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+
+.collection.is-drop-after {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.collection.is-drop-merge {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 
 .chevron {
@@ -1403,6 +1561,39 @@ button:disabled {
   font-size: 10.5px;
   font-weight: 500;
   opacity: 0.55;
+}
+
+/* ---------- Diálogo de confirmación ---------- */
+
+.modal.is-small {
+  width: min(460px, 100%);
+}
+
+.confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 4px;
+}
+
+.confirm-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.confirm-body {
+  margin: 0;
+  padding: 6px 18px 20px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.button.is-danger {
+  background: var(--danger);
+  color: #fff;
 }
 
 /* -------------------------------------------------------- Responsive -- */

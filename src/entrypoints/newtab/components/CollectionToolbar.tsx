@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GROUP_COLORS } from '@/lib/tabColors';
+import { COLOR_OPTIONS, colorLabel } from '@/lib/tabColors';
 import type { CollectionOrder, TabsView } from '@/db/uiState';
 import { DragIcon, FilterIcon, ViewIcon } from './icons';
 
@@ -64,8 +64,7 @@ export function CollectionToolbar({
     action();
   };
 
-  const colorName =
-    colorFilter === null ? null : Object.entries(GROUP_COLORS).find(([, hex]) => hex === colorFilter)?.[0];
+  const picked = colorLabel(colorFilter);
 
   return (
     <div className="board-bar" ref={bar}>
@@ -105,7 +104,7 @@ export function CollectionToolbar({
           onClick={() => setOpen(open === 'filter' ? null : 'filter')}
         >
           <FilterIcon />
-          <span>{colorName ? `Color: ${colorName}` : 'Filtrar'}</span>
+          <span>{picked ? `Color: ${picked}` : 'Filtrar'}</span>
           <span className="caret" aria-hidden="true">
             ⌄
           </span>
@@ -113,21 +112,48 @@ export function CollectionToolbar({
 
         {open === 'filter' && (
           <div className="menu board-pop">
-            <button type="button" onClick={() => pick(() => onColorFilter(null))}>
-              <span className="swatch is-none" aria-hidden="true" />
-              Todos
-            </button>
-            {Object.entries(GROUP_COLORS).map(([name, hex]) => (
-              <button
-                key={name}
-                type="button"
-                className={colorFilter === hex ? 'is-checked' : ''}
-                onClick={() => pick(() => onColorFilter(hex))}
-              >
-                <span className="swatch" style={{ background: hex }} aria-hidden="true" />
-                {name}
+            <div className="menu-sub">
+              <button type="button" className="menu-sub-trigger">
+                <span className="swatch is-none" aria-hidden="true" />
+                Colores
+                <span className="caret" aria-hidden="true">
+                  ›
+                </span>
               </button>
-            ))}
+              <div className="menu submenu">
+                <button
+                  type="button"
+                  className={colorFilter === null ? 'is-checked' : ''}
+                  onClick={() => pick(() => onColorFilter(null))}
+                >
+                  Todos
+                </button>
+                {COLOR_OPTIONS.map((option) => (
+                  <button
+                    key={option.name}
+                    type="button"
+                    className={colorFilter === option.hex ? 'is-checked' : ''}
+                    onClick={() => pick(() => onColorFilter(option.hex))}
+                  >
+                    <span className="swatch" style={{ background: option.hex }} aria-hidden="true" />
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="menu-sub">
+              <button type="button" className="menu-sub-trigger">
+                <span className="swatch is-none" aria-hidden="true" />
+                Etiquetas
+                <span className="caret" aria-hidden="true">
+                  ›
+                </span>
+              </button>
+              <div className="menu submenu">
+                <p className="menu-empty">Aún no hay etiquetas</p>
+              </div>
+            </div>
           </div>
         )}
       </div>

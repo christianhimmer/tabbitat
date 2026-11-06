@@ -27,6 +27,8 @@ export interface Syncable {
 export interface Space extends Syncable {
   name: string;
   kind: SpaceKind;
+  /** Color elegido a mano; si es null se deriva del nombre. */
+  color?: string | null;
   /** null mientras el espacio no esté ligado a una cuenta. */
   ownerId: string | null;
   /** null = no sincroniza. */

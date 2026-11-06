@@ -13,12 +13,16 @@ import {
   listLists,
   listSessions,
   listSpaces,
+  mergeLists,
   moveCard,
+  moveList,
   renameList,
   searchCards,
   sessionUrls,
+  setListColor,
   sortListByTitle,
   updateCard,
+  updateSpace,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
 import { loadExpandedLists, loadPrefs, saveExpandedLists, savePrefs, type CollectionOrder, type TabsView } from '@/db/uiState';
@@ -32,8 +36,10 @@ import { CollectionToolbar } from './components/CollectionToolbar';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
-import { ExpandIcon } from './components/icons';
+import { ExpandIcon, PencilIcon } from './components/icons';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { colorFor } from './components/Favicon';
+import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
@@ -52,6 +58,12 @@ function sessionName(date = new Date()): string {
   return `Ventana · ${stamp}`;
 }
 
+/** Color siguiente en la paleta (para el chip del espacio). */
+function nextColor(current: string | null): string {
+  const index = COLOR_OPTIONS.findIndex((option) => option.hex === current);
+  return COLOR_OPTIONS[(index + 1) % COLOR_OPTIONS.length]!.hex;
+}
+
 export default function App() {
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('collections');
@@ -68,6 +80,10 @@ export default function App() {
   const [dragActive, setDragActive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [editing, setEditing] = useState<Card | null>(null);
+  const [editingSpace, setEditingSpace] = useState(false);
+  const [spaceName, setSpaceName] = useState('');
+  const [spaceColor, setSpaceColor] = useState<string | null>(null);
+  const [merge, setMerge] = useState<{ source: TabList; target: TabList } | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -208,6 +224,22 @@ export default function App() {
     selectSpace(space.id);
     setSection('collections');
     setToast(`Espacio "${space.name}" creado`);
+  };
+
+  const startSpaceEdit = () => {
+    if (!activeSpace) return;
+    setSpaceName(activeSpace.name);
+    setSpaceColor(activeSpace.color ?? null);
+    setEditingSpace(true);
+  };
+
+  const saveSpaceEdit = async () => {
+    if (!activeSpace) return;
+    const name = spaceName.trim();
+    if (!name) return;
+    await updateSpace(activeSpace.id, { name, color: spaceColor });
+    setEditingSpace(false);
+    setToast('Espacio actualizado');
   };
 
   const toggle = (id: string) => {
@@ -427,6 +459,34 @@ export default function App() {
     setToast('Ordenado por título');
   };
 
+  const colorList = async (list: TabList, color: string | null) => {
+    await setListColor(list.id, color);
+    setToast(color ? 'Color aplicado' : 'Color quitado');
+  };
+
+  /** Suelta una colección sobre otra: reordena o propone fusionarlas. */
+  const dropListOn = async (sourceId: string, target: TabList, zone: 'before' | 'after' | 'merge') => {
+    if (sourceId === target.id) return;
+
+    const source = [...spaceCollections, ...spaceSessions].find((list) => list.id === sourceId);
+    if (!source || source.kind !== target.kind) return;
+
+    if (zone === 'merge') {
+      setMerge({ source, target });
+      return;
+    }
+
+    await moveList(sourceId, target.id, zone);
+    setToast('Orden actualizado');
+  };
+
+  const confirmMerge = async () => {
+    if (!merge) return;
+    const moved = await mergeLists(merge.source.id, merge.target.id);
+    setMerge(null);
+    setToast(`“${merge.source.name}” se unió a “${merge.target.name}” · ${moved} pestañas`);
+  };
+
   // ---------------------------------------------------------------------------
   // Respaldo
   // ---------------------------------------------------------------------------
@@ -508,18 +568,80 @@ export default function App() {
             <>
               <div className="view-head">
                 <div className="space-head">
-                  <span
-                    className="space-chip"
-                    style={{ background: colorFor(activeSpace?.name ?? '') }}
-                    aria-hidden="true"
-                  />
-                  <h1>{activeSpace?.name ?? 'Tus pestañas'}</h1>
-                  <span className="space-sep" aria-hidden="true" />
-                  <span className="space-stat">
-                    {lists.length} {section === 'sessions' ? 'sesiones' : 'colecciones'}
-                  </span>
-                  <span className="space-sep" aria-hidden="true" />
-                  <span className="space-stat">{totalTabs} pestañas</span>
+                  {editingSpace ? (
+                    <form
+                      className="space-edit"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveSpaceEdit();
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="space-chip is-editable"
+                        style={{ background: spaceColor ?? colorFor(spaceName) }}
+                        title="Color del espacio"
+                        onClick={() => setSpaceColor(nextColor(spaceColor))}
+                      />
+                      <input
+                        autoFocus
+                        value={spaceName}
+                        onChange={(event) => setSpaceName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') setEditingSpace(false);
+                        }}
+                      />
+                      <div className="space-palette">
+                        <button
+                          type="button"
+                          className={`swatch-btn is-none${spaceColor === null ? ' is-checked' : ''}`}
+                          title="Sin color"
+                          onClick={() => setSpaceColor(null)}
+                        />
+                        {COLOR_OPTIONS.map((option) => (
+                          <button
+                            key={option.name}
+                            type="button"
+                            className={`swatch-btn${spaceColor === option.hex ? ' is-checked' : ''}`}
+                            title={option.label}
+                            style={{ background: option.hex }}
+                            onClick={() => setSpaceColor(option.hex)}
+                          />
+                        ))}
+                      </div>
+                      <button type="submit" className="button">
+                        Guardar
+                      </button>
+                      <button type="button" className="button ghost" onClick={() => setEditingSpace(false)}>
+                        Cancelar
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span
+                        className="space-chip"
+                        style={{ background: activeSpace?.color ?? colorFor(activeSpace?.name ?? '') }}
+                        aria-hidden="true"
+                      />
+                      <h1 onDoubleClick={startSpaceEdit} title="Doble clic para editar el espacio">
+                        {activeSpace?.name ?? 'Tus pestañas'}
+                      </h1>
+                      <button
+                        type="button"
+                        className="ghost-icon space-pencil"
+                        title="Editar nombre y color del espacio"
+                        onClick={startSpaceEdit}
+                      >
+                        <PencilIcon />
+                      </button>
+                      <span className="space-sep" aria-hidden="true" />
+                      <span className="space-stat">
+                        {lists.length} {section === 'sessions' ? 'sesiones' : 'colecciones'}
+                      </span>
+                      <span className="space-sep" aria-hidden="true" />
+                      <span className="space-stat">{totalTabs} pestañas</span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -625,8 +747,10 @@ export default function App() {
                   onRename={(name) => void renameList(list.id, name)}
                   onSort={() => void sortList(list)}
                   onDelete={() => void removeList(list)}
+                  onColor={(color) => void colorList(list, color)}
                   onDropTab={(tab) => void dropOnList(list, tab)}
                   onDropCard={(cardId, index) => void dropCardOn(cardId, list, index)}
+                  onDropList={(sourceId, zone) => void dropListOn(sourceId, list, zone)}
                 />
               ))}
             </div>
@@ -666,6 +790,16 @@ export default function App() {
               setToast('Pestaña actualizada');
             });
           }}
+        />
+      )}
+
+      {merge && (
+        <ConfirmDialog
+          title="¿Combinar colecciones?"
+          body={`“${merge.source.name}” se combinará con “${merge.target.name}”. Sus pestañas pasan a la segunda y la primera desaparece.`}
+          confirmLabel="Combinar"
+          onCancel={() => setMerge(null)}
+          onConfirm={() => void confirmMerge()}
         />
       )}
 

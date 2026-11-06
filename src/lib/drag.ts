@@ -10,6 +10,7 @@ import type { DragEvent } from 'react';
 
 export const TAB_MIME = 'application/x-tabbitat-tab';
 export const CARD_MIME = 'application/x-tabbitat-card';
+export const LIST_MIME = 'application/x-tabbitat-list';
 
 export interface DragTab {
   url: string;
@@ -21,6 +22,33 @@ export interface DragTab {
 export interface DragCard {
   id: string;
   listId: string;
+}
+
+/** Colección que se reordena o se fusiona con otra. */
+export interface DragList {
+  id: string;
+}
+
+export function setDragList(event: DragEvent, list: DragList): void {
+  event.dataTransfer.setData(LIST_MIME, JSON.stringify(list));
+  event.dataTransfer.effectAllowed = 'move';
+}
+
+export function hasDragList(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer.types).includes(LIST_MIME);
+}
+
+export function getDragList(event: DragEvent): DragList | null {
+  const raw = event.dataTransfer.getData(LIST_MIME);
+  if (!raw) return null;
+
+  try {
+    const data = JSON.parse(raw) as Partial<DragList>;
+    if (typeof data.id !== 'string' || data.id === '') return null;
+    return { id: data.id };
+  } catch {
+    return null;
+  }
 }
 
 export function setDragTab(event: DragEvent, tab: DragTab): void {

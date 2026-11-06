@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Card, TabList } from '@/db/types';
 import type { TabsView } from '@/db/uiState';
-import { getDragCard, getDragTab, hasDragCard, hasDragTab, setDragCard, type DragTab } from '@/lib/drag';
+import {
+  getDragCard,
+  getDragList,
+  getDragTab,
+  hasDragCard,
+  hasDragList,
+  hasDragTab,
+  setDragCard,
+  setDragList,
+  type DragTab,
+} from '@/lib/drag';
+import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { DotsIcon, OpenAllIcon, PlusIcon } from './icons';
 import { TabCard } from './TabCard';
 
@@ -23,8 +34,11 @@ interface Props {
   onRename: (name: string) => void;
   onSort: () => void;
   onDelete: () => void;
+  onColor: (color: string | null) => void;
   onDropTab: (tab: DragTab) => void;
   onDropCard: (cardId: string, index: number) => void;
+  /** Suelta otra colección: antes, después o encima (fusión). */
+  onDropList: (sourceId: string, zone: 'before' | 'after' | 'merge') => void;
 }
 
 /**
@@ -47,8 +61,10 @@ export function CollectionSection({
   onRename,
   onSort,
   onDelete,
+  onColor,
   onDropTab,
   onDropCard,
+  onDropList,
 }: Props) {
   const isSession = list.kind === 'session';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -56,6 +72,7 @@ export function CollectionSection({
   const [draft, setDraft] = useState(list.name);
   const [over, setOver] = useState(false);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [listZone, setListZone] = useState<'before' | 'after' | 'merge' | null>(null);
   const tools = useRef<HTMLDivElement>(null);
 
   // Cerrar el menú al hacer clic fuera.
@@ -99,7 +116,10 @@ export function CollectionSection({
 
   return (
     <section
-      className={`collection${over ? ' is-over' : ''}${expanded ? ' is-open' : ''}`}
+      className={`collection${over ? ' is-over' : ''}${expanded ? ' is-open' : ''}${
+        listZone ? ` is-drop-${listZone}` : ''
+      }`}
+      style={list.color ? { background: `${list.color}1f` } : undefined}
       onDragOver={(event) => {
         if (!hasDragTab(event) && !hasDragCard(event)) return;
         event.preventDefault();
@@ -116,6 +136,32 @@ export function CollectionSection({
     >
       <header
         className="collection-head"
+        draggable={!renaming}
+        onDragStart={(event) => setDragList(event, { id: list.id })}
+        onDragEnd={() => setListZone(null)}
+        onDragOver={(event) => {
+          if (!hasDragList(event)) return;
+          event.preventDefault();
+          event.stopPropagation();
+
+          const rect = event.currentTarget.getBoundingClientRect();
+          const ratio = (event.clientY - rect.top) / rect.height;
+          const zone = ratio < 0.3 ? 'before' : ratio > 0.7 ? 'after' : 'merge';
+          if (listZone !== zone) setListZone(zone);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) setListZone(null);
+        }}
+        onDrop={(event) => {
+          if (!hasDragList(event)) return;
+          event.preventDefault();
+          event.stopPropagation();
+
+          const payload = getDragList(event);
+          const zone = listZone ?? 'merge';
+          setListZone(null);
+          if (payload) onDropList(payload.id, zone);
+        }}
         onClick={() => {
           if (!renaming) onToggle();
         }}
@@ -223,6 +269,27 @@ export function CollectionSection({
                   Ordenar A–Z
                 </button>
               )}
+
+              <div className="menu-label">Color</div>
+              <div className="menu-colors">
+                <button
+                  type="button"
+                  className={`swatch-btn is-none${list.color === null ? ' is-checked' : ''}`}
+                  title="Sin color"
+                  onClick={() => run(() => onColor(null))}
+                />
+                {COLOR_OPTIONS.map((option) => (
+                  <button
+                    key={option.name}
+                    type="button"
+                    className={`swatch-btn${list.color === option.hex ? ' is-checked' : ''}`}
+                    title={option.label}
+                    style={{ background: option.hex }}
+                    onClick={() => run(() => onColor(option.hex))}
+                  />
+                ))}
+              </div>
+
               <button type="button" role="menuitem" className="danger" onClick={() => run(onDelete)}>
                 <span className="menu-icon" aria-hidden="true">
                   ✕

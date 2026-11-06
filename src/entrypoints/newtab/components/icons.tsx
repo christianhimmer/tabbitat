@@ -127,3 +127,13 @@ export function ViewIcon({ className }: Props) {
     </svg>
   );
 }
+
+/** Lápiz: editar el nombre. */
+export function PencilIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16z" />
+      <path d="m13.5 6.5 4 4" />
+    </svg>
+  );
+}

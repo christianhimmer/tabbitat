@@ -115,7 +115,11 @@ export function SpaceRail({
             className={`rail-item${space.id === spaceId ? ' is-active' : ''}`}
             onClick={() => onSelectSpace(space.id)}
           >
-            <span className="space-dot" style={{ background: colorFor(space.name) }} aria-hidden="true" />
+            <span
+              className="space-dot"
+              style={{ background: space.color ?? colorFor(space.name) }}
+              aria-hidden="true"
+            />
             <span className="rail-label">{space.name}</span>
             {space.kind === 'personal' && (
               <span className="rail-badge" title="Solo en este navegador">

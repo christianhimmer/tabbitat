@@ -13,11 +13,15 @@ import {
   listCards,
   listLists,
   listSessions,
+  mergeLists,
   moveCard,
+  moveList,
   searchCards,
   sessionUrls,
+  setListColor,
   sortListByTitle,
   updateCard,
+  updateSpace,
 } from './repo';
 
 beforeEach(async () => {
@@ -34,6 +38,15 @@ describe('espacios', () => {
     expect(first.kind).toBe('personal');
     expect(first.name).toBe('Personal');
     expect(await db.spaces.count()).toBe(1);
+  });
+
+  it('actualiza nombre y color', async () => {
+    const space = await ensureDefaultSpace();
+    await updateSpace(space.id, { name: 'Web Design', color: '#3ba55d' });
+
+    const updated = await db.spaces.get(space.id);
+    expect(updated?.name).toBe('Web Design');
+    expect(updated?.color).toBe('#3ba55d');
   });
 });
 
@@ -265,6 +278,67 @@ describe('mover y reordenar tarjetas', () => {
     await moveCard('no-existe', list.id, 0);
 
     expect(await listCards(list.id)).toHaveLength(1);
+  });
+});
+
+describe('orden, color y fusión de listas', () => {
+  it('reordena moviendo una lista antes o después de otra', async () => {
+    const space = await ensureDefaultSpace();
+    const a = await createList(space.id, 'A');
+    const b = await createList(space.id, 'B');
+    const c = await createList(space.id, 'C');
+
+    // Las nuevas entran arriba: C, B, A.
+    expect((await listLists(space.id)).map((l) => l.name)).toEqual(['C', 'B', 'A']);
+
+    await moveList(a.id, c.id, 'before');
+    expect((await listLists(space.id)).map((l) => l.name)).toEqual(['A', 'C', 'B']);
+
+    await moveList(a.id, b.id, 'after');
+    expect((await listLists(space.id)).map((l) => l.name)).toEqual(['C', 'B', 'A']);
+
+    const positions = (await listLists(space.id)).map((l) => l.position);
+    expect(positions).toEqual([POSITION_STEP, POSITION_STEP * 2, POSITION_STEP * 3]);
+  });
+
+  it('no mueve entre tipos distintos', async () => {
+    const space = await ensureDefaultSpace();
+    const collection = await createList(space.id, 'Cole');
+    const session = await createList(space.id, 'Sesión', 'session');
+
+    await moveList(collection.id, session.id, 'before');
+
+    expect((await listLists(space.id)).map((l) => l.name)).toEqual(['Cole']);
+    expect((await listSessions(space.id)).map((l) => l.name)).toEqual(['Sesión']);
+  });
+
+  it('fusiona dos colecciones sin duplicar y borra la de origen', async () => {
+    const space = await ensureDefaultSpace();
+    const a = await createList(space.id, 'Origen');
+    const b = await createList(space.id, 'Destino');
+    await addCards(a.id, [{ url: 'https://uno.com' }, { url: 'https://dos.com' }]);
+    await addCards(b.id, [{ url: 'https://dos.com' }, { url: 'https://tres.com' }]);
+
+    const moved = await mergeLists(a.id, b.id);
+
+    expect(moved).toBe(1);
+    expect((await listCards(b.id)).map((card) => card.url)).toEqual([
+      'https://dos.com',
+      'https://tres.com',
+      'https://uno.com',
+    ]);
+    expect((await listLists(space.id)).map((l) => l.name)).toEqual(['Destino']);
+  });
+
+  it('aplica color a una colección', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Con color');
+
+    await setListColor(list.id, '#f06292');
+    expect((await listLists(space.id))[0]?.color).toBe('#f06292');
+
+    await setListColor(list.id, null);
+    expect((await listLists(space.id))[0]?.color).toBeNull();
   });
 });
 

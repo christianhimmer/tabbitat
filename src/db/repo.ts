@@ -88,6 +88,18 @@ export async function renameSpace(id: string, name: string): Promise<void> {
   await db.spaces.update(id, { name: trimmed, ...touch() });
 }
 
+/** Cambia nombre y/o color del espacio en una sola escritura. */
+export async function updateSpace(
+  id: string,
+  changes: { name?: string; color?: string | null },
+): Promise<void> {
+  const patch: Partial<Space> = { ...touch() };
+  const name = changes.name?.trim();
+  if (name) patch.name = name;
+  if (changes.color !== undefined) patch.color = changes.color;
+  await db.spaces.update(id, patch);
+}
+
 // ---------------------------------------------------------------------------
 // Colecciones y sesiones
 // ---------------------------------------------------------------------------
@@ -125,8 +137,7 @@ export async function renameList(id: string, name: string): Promise<void> {
 }
 
 /** Borra la colección y sus tarjetas (tombstones en cascada). */
-export async function deleteList(id: string): Promise<void> {
-  const now = touch();
+export async function deleteList(id: string): Promise<void> {  const now = touch();
   await db.transaction('rw', db.lists, db.cards, async () => {
     const cards = await db.cards.where('listId').equals(id).toArray();
     for (const card of cards) {
@@ -135,6 +146,95 @@ export async function deleteList(id: string): Promise<void> {
       }
     }
     await db.lists.update(id, { deletedAt: now.updatedAt, ...now });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Orden, color y fusión de listas
+// ---------------------------------------------------------------------------
+
+/** Color de la colección (null = sin color). */
+export async function setListColor(id: string, color: string | null): Promise<void> {
+  await db.lists.update(id, { color, ...touch() });
+}
+
+/**
+ * Mueve una lista antes o después de otra, dentro del mismo espacio y tipo.
+ * Renumera posiciones del grupo afectado, sin huecos.
+ */
+export async function moveList(
+  sourceId: string,
+  targetId: string,
+  position: 'before' | 'after',
+): Promise<void> {
+  if (sourceId === targetId) return;
+
+  await db.transaction('rw', db.lists, async () => {
+    const source = await db.lists.get(sourceId);
+    const target = await db.lists.get(targetId);
+    if (!source || !target) return;
+    if (source.spaceId !== target.spaceId || source.kind !== target.kind) return;
+
+    const rows = (await db.lists.where('spaceId').equals(source.spaceId).toArray())
+      .filter((list) => list.deletedAt === null && list.kind === target.kind && list.id !== sourceId)
+      .sort((a, b) => a.position - b.position);
+
+    const index = rows.findIndex((list) => list.id === targetId);
+    if (index === -1) return;
+
+    rows.splice(position === 'before' ? index : index + 1, 0, source);
+
+    let next = POSITION_STEP;
+    for (const row of rows) {
+      if (row.position !== next) await db.lists.update(row.id, { position: next, ...touch() });
+      next += POSITION_STEP;
+    }
+  });
+}
+
+/**
+ * Fusiona dos colecciones: las pestañas de `sourceId` pasan a `targetId`
+ * (saltando URLs repetidas) y la de origen queda borrada. Devuelve cuántas se
+ * movieron.
+ */
+export async function mergeLists(sourceId: string, targetId: string): Promise<number> {
+  if (sourceId === targetId) return 0;
+
+  return db.transaction('rw', db.lists, db.cards, async () => {
+    const source = await db.lists.get(sourceId);
+    const target = await db.lists.get(targetId);
+    if (!source || !target || source.spaceId !== target.spaceId) return 0;
+
+    const targetCards = (await db.cards.where('listId').equals(targetId).toArray()).filter(
+      (card) => card.deletedAt === null,
+    );
+    const seen = new Set(targetCards.map((card) => urlKey(card.url)));
+    let position = maxPosition(targetCards);
+    let moved = 0;
+
+    const sourceCards = (await db.cards.where('listId').equals(sourceId).toArray()).filter(
+      (card) => card.deletedAt === null,
+    );
+
+    for (const card of sourceCards) {
+      const key = urlKey(card.url);
+      const now = touch();
+
+      if (seen.has(key)) {
+        // Repetida: se marca borrada para no dejarla huérfana ni duplicar.
+        await db.cards.update(card.id, { deletedAt: now.updatedAt, ...now });
+        continue;
+      }
+
+      seen.add(key);
+      position += POSITION_STEP;
+      await db.cards.update(card.id, { listId: targetId, position, ...now });
+      moved += 1;
+    }
+
+    const gone = touch();
+    await db.lists.update(sourceId, { deletedAt: gone.updatedAt, ...gone });
+    return moved;
   });
 }
 
