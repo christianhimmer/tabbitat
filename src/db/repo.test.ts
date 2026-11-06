@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
 import {
   POSITION_STEP,
+  createWorkspace,
+  deleteWorkspace,
+  listSpaces,
+  listWorkspaces,
   addCards,
   cardsByList,
   countCardsByList,
@@ -32,6 +36,37 @@ import {
 beforeEach(async () => {
   await db.delete();
   await db.open();
+});
+
+describe('mesas de trabajo', () => {
+  it('crear el espacio personal crea antes una mesa', async () => {
+    const space = await ensureDefaultSpace();
+    expect(space.workspaceId).toBeTruthy();
+
+    const workspaces = await listWorkspaces();
+    expect(workspaces).toHaveLength(1);
+    expect(space.workspaceId).toBe(workspaces[0]?.id);
+  });
+
+  it('separa los espacios por mesa', async () => {
+    const space = await ensureDefaultSpace();
+    const other = await createWorkspace('Casa');
+
+    expect((await listSpaces(space.workspaceId)).map((s) => s.name)).toEqual(['Personal']);
+    expect(await listSpaces(other.id)).toEqual([]);
+  });
+
+  it('borra la mesa con sus espacios, sin dejar cero mesas', async () => {
+    const space = await ensureDefaultSpace();
+    const other = await createWorkspace('Casa');
+
+    expect(await deleteWorkspace(space.workspaceId)).toBe(true);
+    expect((await listWorkspaces()).map((w) => w.id)).toEqual([other.id]);
+    expect(await listSpaces()).toHaveLength(0);
+
+    // La única mesa que queda no se puede borrar.
+    expect(await deleteWorkspace(other.id)).toBe(false);
+  });
 });
 
 describe('espacios', () => {

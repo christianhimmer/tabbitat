@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import type { Space } from '@/db/types';
+import type { Space, Workspace } from '@/db/types';
 import { colorFor } from './Favicon';
 
 export type Section = 'collections' | 'sessions';
 
 interface Props {
+  workspaces: Workspace[];
+  workspace: Workspace | null;
   spaces: Space[];
   spaceId: string | null;
   section: Section;
@@ -16,6 +18,8 @@ interface Props {
   searchRef?: React.RefObject<HTMLInputElement | null>;
   onSelectSpace: (id: string) => void;
   onCreateSpace: (name: string) => void;
+  onSelectWorkspace: (id: string) => void;
+  onCreateWorkspace: (name: string) => void;
   onSortSpaces: () => void;
   onSection: (section: Section) => void;
   onQuery: (query: string) => void;
@@ -28,6 +32,8 @@ interface Props {
  * y pie con Ajustes y usuario.
  */
 export function SpaceRail({
+  workspaces,
+  workspace,
   spaces,
   spaceId,
   section,
@@ -38,6 +44,8 @@ export function SpaceRail({
   searchRef,
   onSelectSpace,
   onCreateSpace,
+  onSelectWorkspace,
+  onCreateWorkspace,
   onSortSpaces,
   onSection,
   onQuery,
@@ -47,6 +55,7 @@ export function SpaceRail({
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
+  const [workspaceMenu, setWorkspaceMenu] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [filter, setFilter] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -85,14 +94,72 @@ export function SpaceRail({
         <span className="brand-name">Tabbitat</span>
       </div>
 
-      <button type="button" className="workspace" onClick={onOpenWorkspace}>
-        <span
-          className="workspace-chip"
-          style={{ background: current?.color ?? colorFor(current?.name ?? 'Tabbitat') }}
-          aria-hidden="true"
-        />
-        <span className="workspace-name">{current?.name ?? 'Sin espacio'}</span>
-      </button>
+      <div className="workspace-wrap">
+        <button
+          type="button"
+          className="workspace"
+          onClick={() => setWorkspaceMenu((value) => !value)}
+          title="Cambiar de mesa de trabajo"
+        >
+          {workspace?.logo ? (
+            <img className="workspace-logo" src={workspace.logo} alt="" />
+          ) : (
+            <span
+              className="workspace-chip"
+              style={{ background: workspace?.color ?? colorFor(workspace?.name ?? 'Tabbitat') }}
+              aria-hidden="true"
+            />
+          )}
+          <span className="workspace-name">{workspace?.name ?? 'Mi mesa de trabajo'}</span>
+          <span className="caret" aria-hidden="true">
+            ⌄
+          </span>
+        </button>
+
+        {workspaceMenu && (
+          <div className="menu rail-menu is-wide">
+            {workspaces.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === workspace?.id ? 'is-checked' : ''}
+                onClick={() => {
+                  setWorkspaceMenu(false);
+                  onSelectWorkspace(item.id);
+                }}
+              >
+                {item.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceMenu(false);
+                setCreating(false);
+                const wsName = window.prompt('Nombre de la nueva mesa de trabajo');
+                if (wsName?.trim()) onCreateWorkspace(wsName.trim());
+              }}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ＋
+              </span>
+              Nueva mesa de trabajo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceMenu(false);
+                onOpenWorkspace();
+              }}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ⚙
+              </span>
+              Ajustes de la mesa
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="search-wrap">
         <input

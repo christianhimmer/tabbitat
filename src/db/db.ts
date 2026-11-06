@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Card, Label, Space, TabList } from './types';
+import type { Card, Label, Space, TabList, Workspace } from './types';
 
 /** Fila de la tabla `meta`: ajustes simples y cursores de sync. */
 export interface MetaRow {
@@ -8,6 +8,7 @@ export interface MetaRow {
 }
 
 class TabbitatDB extends Dexie {
+  workspaces!: EntityTable<Workspace, 'id'>;
   spaces!: EntityTable<Space, 'id'>;
   lists!: EntityTable<TabList, 'id'>;
   cards!: EntityTable<Card, 'id'>;
@@ -26,6 +27,56 @@ class TabbitatDB extends Dexie {
       labels: 'id, spaceId, [spaceId+name]',
       meta: 'key',
     });
+
+    // v2 — mesas de trabajo por encima de los espacios, y etiquetas con dueño.
+    this.version(2)
+      .stores({
+        workspaces: 'id, position',
+        spaces: 'id, kind, serverSpaceId, position, workspaceId',
+        lists: 'id, spaceId, position, [spaceId+kind], [spaceId+position]',
+        cards: 'id, spaceId, listId, position, [listId+position], [spaceId+updatedAt]',
+        labels: 'id, spaceId, ownerId, [spaceId+name]',
+        meta: 'key',
+      })
+      .upgrade(async (tx) => {
+        const now = Date.now();
+        const workspaces = tx.table('workspaces');
+        const spaces = tx.table('spaces');
+        const labels = tx.table('labels');
+
+        const existingSpaces = await spaces.toArray();
+        const existingWorkspaces = await workspaces.count();
+
+        let workspaceId: string | null = null;
+
+        if (existingWorkspaces === 0) {
+          workspaceId = crypto.randomUUID();
+          await workspaces.add({
+            id: workspaceId,
+            name: existingSpaces.length > 0 ? 'Mi mesa de trabajo' : 'Mi mesa de trabajo',
+            color: null,
+            logo: null,
+            position: 1000,
+            createdAt: now,
+            updatedAt: now,
+            rev: crypto.randomUUID(),
+            deletedAt: null,
+          });
+        } else {
+          const [first] = await workspaces.toArray();
+          workspaceId = first?.id ?? null;
+        }
+
+        if (workspaceId) {
+          for (const space of existingSpaces) {
+            if (!space.workspaceId) await spaces.update(space.id, { workspaceId });
+          }
+        }
+
+        for (const label of await labels.toArray()) {
+          if (label.ownerId === undefined) await labels.update(label.id, { ownerId: null });
+        }
+      });
   }
 }
 

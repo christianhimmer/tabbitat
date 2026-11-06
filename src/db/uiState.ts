@@ -86,11 +86,13 @@ export async function saveExpandedLists(ids: string[]): Promise<void> {
 export interface Profile {
   name: string;
   avatarColor: string | null;
+  /** Foto como data URL (256 px máx), o null. */
+  avatarImage: string | null;
 }
 
 const PROFILE_KEY = 'ui.profile';
 
-export const DEFAULT_PROFILE: Profile = { name: 'Invitado', avatarColor: null };
+export const DEFAULT_PROFILE: Profile = { name: 'Invitado', avatarColor: null, avatarImage: null };
 
 export async function loadProfile(): Promise<Profile> {
   const row = await db.meta.get(PROFILE_KEY);
@@ -101,6 +103,7 @@ export async function loadProfile(): Promise<Profile> {
   return {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : DEFAULT_PROFILE.name,
     avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : null,
+    avatarImage: typeof raw.avatarImage === 'string' ? raw.avatarImage : null,
   };
 }
 

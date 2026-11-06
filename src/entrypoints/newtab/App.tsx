@@ -7,14 +7,18 @@ import {
   createList,
   createSession,
   createSpace,
+  createWorkspace,
   deleteCard,
   deleteLabel,
   deleteList,
   deleteSpace,
+  deleteWorkspace,
   ensureDefaultSpace,
+  ensureDefaultWorkspace,
   ensureLabel,
   listLabels,
   listLists,
+  listWorkspaces,
   listSessions,
   listSpaces,
   mergeLists,
@@ -32,6 +36,7 @@ import {
   sortSpacesByName,
   updateCard,
   updateSpace,
+  updateWorkspace,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
 import {
@@ -47,7 +52,7 @@ import {
   type TabsView,
 } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
-import type { Card, Label, Space, TabList } from '@/db/types';
+import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
 import { SpaceRail, type Section } from './components/SpaceRail';
@@ -71,6 +76,7 @@ const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
 const EMPTY_GROUPED: Record<string, Card[]> = {};
 const EMPTY_SPACES: Space[] = [];
+const EMPTY_WORKSPACES: Workspace[] = [];
 const EMPTY_LABELS: Label[] = [];
 
 /** "Ventana · 31 oct, 12:54" */
@@ -91,6 +97,7 @@ function nextColor(current: string | null): string {
 }
 
 export default function App() {
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('collections');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -121,16 +128,31 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
-  const [profile, setProfile] = useState<Profile>({ name: 'Invitado', avatarColor: null });
+  const [profile, setProfile] = useState<Profile>({
+    name: 'Invitado',
+    avatarColor: null,
+    avatarImage: null,
+  });
   const searchRef = useRef<HTMLInputElement>(null);
 
   const currentWindowId = useCurrentWindowId();
 
   useEffect(() => {
-    void ensureDefaultSpace().then((space) => setSpaceId(space.id));
+    void ensureDefaultWorkspace().then((workspace) => setWorkspaceId(workspace.id));
   }, []);
 
-  const spaces = useLiveQuery(() => listSpaces(), [], EMPTY_SPACES);
+  useEffect(() => {
+    if (!workspaceId) return;
+    void ensureDefaultSpace(workspaceId).then((space) => setSpaceId(space.id));
+  }, [workspaceId]);
+
+  const workspaces = useLiveQuery(() => listWorkspaces(), [], EMPTY_WORKSPACES);
+
+  const spaces = useLiveQuery(
+    () => (workspaceId ? listSpaces(workspaceId) : Promise.resolve(EMPTY_SPACES)),
+    [workspaceId],
+    EMPTY_SPACES,
+  );
 
   const collections = useLiveQuery(
     () => (spaceId ? listLists(spaceId) : Promise.resolve(EMPTY_LISTS)),
@@ -260,6 +282,7 @@ export default function App() {
   const searching = query.trim().length > 0;
   const lists = section === 'sessions' ? spaceSessions : spaceCollections;
   const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
+  const currentWorkspace = workspaces.find((item) => item.id === workspaceId) ?? null;
   const totalTabs = useMemo(
     () => Object.values(grouped).reduce((total, cards) => total + cards.length, 0),
     [grouped],
@@ -314,8 +337,16 @@ export default function App() {
     setQuery('');
   };
 
+  const selectWorkspace = (id: string) => {
+    setWorkspaceId(id);
+    setSpaceId(null);
+    setQuery('');
+    setSelection(null);
+    setSettingsOpen(false);
+  };
+
   const addSpace = async (name: string) => {
-    const space = await createSpace(name);
+    const space = await createSpace(name, workspaceId ?? undefined);
     selectSpace(space.id);
     setSection('collections');
     setToast(`Espacio "${space.name}" creado`);
@@ -337,6 +368,12 @@ export default function App() {
     setToast('Espacio actualizado');
   };
 
+  const addWorkspace = async (name: string) => {
+    const workspace = await createWorkspace(name);
+    selectWorkspace(workspace.id);
+    setToast(`Mesa "${workspace.name}" creada`);
+  };
+
   const openSettings = (section: SettingsSection = 'profile') => {
     setSettingsSection(section);
     setSettingsOpen(true);
@@ -346,6 +383,24 @@ export default function App() {
     const next = { ...profile, ...changes };
     setProfile(next);
     await saveProfile(next);
+  };
+
+  const removeWorkspace = async () => {
+    if (!currentWorkspace) return;
+    const ok = window.confirm(
+      `¿Eliminar la mesa "${currentWorkspace.name}" con todos sus espacios, colecciones y pestañas?\n\nNo se puede deshacer.`,
+    );
+    if (!ok) return;
+
+    const removed = await deleteWorkspace(currentWorkspace.id);
+    if (!removed) {
+      setToast('No puedes borrar la única mesa de trabajo');
+      return;
+    }
+    const next = workspaces.find((item) => item.id !== currentWorkspace.id) ?? null;
+    if (next) selectWorkspace(next.id);
+    setSettingsOpen(false);
+    setToast('Mesa eliminada');
   };
 
   const removeSpace = async () => {
@@ -733,7 +788,7 @@ export default function App() {
     if (!spaceId) return;
     setBusy(true);
     try {
-      const { source, result, skipped } = await importAnyFile(await file.text());
+      const { source, result, skipped } = await importAnyFile(await file.text(), workspaceId ?? undefined);
       const parts = [
         `${result.cardsAdded} pestañas`,
         `${result.listsCreated} listas nuevas`,
@@ -756,6 +811,8 @@ export default function App() {
   return (
     <div className={`shell${dragActive ? ' is-dragging' : ''}${panelOpen ? '' : ' is-panel-closed'}`}>
       <SpaceRail
+        workspaces={workspaces}
+        workspace={currentWorkspace}
         spaces={spaces}
         spaceId={spaceId}
         section={section}
@@ -767,6 +824,8 @@ export default function App() {
         searchRef={searchRef}
         onSelectSpace={selectSpace}
         onCreateSpace={(name) => void addSpace(name)}
+        onSelectWorkspace={selectWorkspace}
+        onCreateWorkspace={(name) => void addWorkspace(name)}
         onSortSpaces={() => void sortSpacesByName().then(() => setToast('Espacios ordenados'))}
         onSection={(next) => {
           setSection(next);
@@ -1097,11 +1156,11 @@ export default function App() {
           onRenameLabel={(id, name) => void renameLabel(id, name)}
           onColorLabel={(id, color) => void setLabelColor(id, color)}
           onDeleteLabel={(id) => void deleteLabel(id)}
-          space={activeSpace}
-          onSpace={(changes) => {
-            if (activeSpace) void updateSpace(activeSpace.id, changes);
+          workspace={currentWorkspace}
+          onWorkspace={(changes) => {
+            if (currentWorkspace) void updateWorkspace(currentWorkspace.id, changes);
           }}
-          onDeleteSpace={() => void removeSpace()}
+          onDeleteWorkspace={() => void removeWorkspace()}
           onExport={() => void exportAll()}
           onImport={(file) => void importFile(file)}
         />

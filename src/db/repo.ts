@@ -4,7 +4,7 @@
  */
 
 import { db } from './db';
-import { cardTitle, type Card, type Label, type ListKind, type Space, type TabList } from './types';
+import { cardTitle, type Card, type Label, type ListKind, type Space, type TabList, type Workspace } from './types';
 import { newId } from '@/lib/ids';
 import { nameKey, uniqueName } from '@/lib/names';
 import { urlKey } from '@/lib/url';
@@ -40,37 +40,117 @@ function alive<T extends { deletedAt: number | null; position: number }>(rows: T
 }
 
 // ---------------------------------------------------------------------------
+// Mesas de trabajo
+// ---------------------------------------------------------------------------
+
+/** Devuelve la mesa de trabajo por defecto, creándola la primera vez. */
+export async function ensureDefaultWorkspace(): Promise<Workspace> {
+  const all = alive(await db.workspaces.toArray());
+  const existing = all[0];
+  if (existing) return existing;
+
+  const workspace: Workspace = {
+    ...base(),
+    name: 'Mi mesa de trabajo',
+    color: null,
+    logo: null,
+    position: POSITION_STEP,
+  };
+  await db.workspaces.add(workspace);
+  return workspace;
+}
+
+export async function listWorkspaces(): Promise<Workspace[]> {
+  return alive(await db.workspaces.toArray());
+}
+
+export async function createWorkspace(name: string): Promise<Workspace> {
+  const all = alive(await db.workspaces.toArray());
+  const used = new Set(all.map((workspace) => nameKey(workspace.name)));
+  const workspace: Workspace = {
+    ...base(),
+    name: uniqueName(name.trim() || 'Mesa de trabajo', used),
+    color: null,
+    logo: null,
+    position: maxPosition(all) + POSITION_STEP,
+  };
+  await db.workspaces.add(workspace);
+  return workspace;
+}
+
+export async function updateWorkspace(
+  id: string,
+  changes: { name?: string; color?: string | null; logo?: string | null },
+): Promise<void> {
+  const patch: Partial<Workspace> = { ...touch() };
+  const name = changes.name?.trim();
+  if (name) patch.name = name;
+  if (changes.color !== undefined) patch.color = changes.color;
+  if (changes.logo !== undefined) patch.logo = changes.logo;
+  await db.workspaces.update(id, patch);
+}
+
+/** Borra la mesa con sus espacios. Nunca deja cero mesas. */
+export async function deleteWorkspace(id: string): Promise<boolean> {
+  const all = alive(await db.workspaces.toArray());
+  if (all.length <= 1) return false;
+
+  const now = touch();
+  await db.transaction('rw', db.workspaces, db.spaces, db.lists, db.cards, db.labels, async () => {
+    const spaces = (await db.spaces.where('workspaceId').equals(id).toArray()).filter(
+      (space) => space.deletedAt === null,
+    );
+
+    for (const space of spaces) {
+      const cards = await db.cards.where('spaceId').equals(space.id).toArray();
+      for (const card of cards) {
+        if (card.deletedAt === null) await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+      }
+      const lists = await db.lists.where('spaceId').equals(space.id).toArray();
+      for (const list of lists) {
+        if (list.deletedAt === null) await db.lists.update(list.id, { deletedAt: now.updatedAt, ...touch() });
+      }
+      const labels = await db.labels.where('spaceId').equals(space.id).toArray();
+      for (const label of labels) {
+        if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
+      }
+      await db.spaces.update(space.id, { deletedAt: now.updatedAt, ...touch() });
+    }
+
+    await db.workspaces.update(id, { deletedAt: now.updatedAt, ...now });
+  });
+
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Espacios
 // ---------------------------------------------------------------------------
 
-/** Devuelve el espacio personal, creándolo la primera vez. Idempotente. */
-export async function ensureDefaultSpace(): Promise<Space> {
-  const all = await db.spaces.toArray();
-  const existing = alive(all)[0];
+/** Devuelve un espacio de la mesa por defecto, creándolo la primera vez. */
+export async function ensureDefaultSpace(workspaceId?: string): Promise<Space> {
+  const workspace = workspaceId ?? (await ensureDefaultWorkspace()).id;
+
+  const existing = alive(await db.spaces.toArray()).find(
+    (space) => space.workspaceId === workspace,
+  );
   if (existing) return existing;
 
-  const space: Space = {
-    ...base(),
-    name: DEFAULT_SPACE_NAME,
-    kind: 'personal',
-    ownerId: null,
-    serverUrl: null,
-    serverSpaceId: null,
-    position: POSITION_STEP,
-  };
-  await db.spaces.add(space);
-  return space;
+  return createSpace(DEFAULT_SPACE_NAME, workspace);
 }
 
-export async function listSpaces(): Promise<Space[]> {
-  return alive(await db.spaces.toArray());
-}
-
-export async function createSpace(name: string): Promise<Space> {
+export async function listSpaces(workspaceId?: string): Promise<Space[]> {
   const all = alive(await db.spaces.toArray());
+  return workspaceId ? all.filter((space) => space.workspaceId === workspaceId) : all;
+}
+
+export async function createSpace(name: string, workspaceId?: string): Promise<Space> {
+  const workspace = workspaceId ?? (await ensureDefaultWorkspace()).id;
+  const all = alive(await db.spaces.toArray()).filter((space) => space.workspaceId === workspace);
   const used = new Set(all.map((space) => nameKey(space.name)));
   const space: Space = {
     ...base(),
+    workspaceId: workspace,
     name: uniqueName(name.trim() || 'Espacio', used),
     kind: 'personal',
     ownerId: null,
@@ -265,9 +345,13 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
 // Etiquetas
 // ---------------------------------------------------------------------------
 
+/**
+ * Etiquetas del usuario local en ese espacio. Las de otras personas (`ownerId`
+ * distinto de null) no se listan: son privadas de quien las creó.
+ */
 export async function listLabels(spaceId: string): Promise<Label[]> {
   const rows = await db.labels.where('spaceId').equals(spaceId).toArray();
-  return alive(rows);
+  return alive(rows).filter((label) => (label.ownerId ?? null) === null);
 }
 
 /** Devuelve la etiqueta con ese nombre, creándola si no existe. */
@@ -275,13 +359,16 @@ export async function ensureLabel(spaceId: string, name: string): Promise<Label 
   const trimmed = name.trim();
   if (!trimmed) return null;
 
-  const rows = alive(await db.labels.where('spaceId').equals(spaceId).toArray());
+  const rows = alive(await db.labels.where('spaceId').equals(spaceId).toArray()).filter(
+    (label) => (label.ownerId ?? null) === null,
+  );
   const existing = rows.find((label) => nameKey(label.name) === nameKey(trimmed));
   if (existing) return existing;
 
   const label: Label = {
     ...base(),
     spaceId,
+    ownerId: null,
     name: trimmed,
     color: null,
     position: maxPosition(rows) + POSITION_STEP,

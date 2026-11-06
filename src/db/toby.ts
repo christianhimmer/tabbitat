@@ -200,18 +200,18 @@ export interface AnyImportResult {
  * Importa lo que sea que el usuario haya elegido: un respaldo de Tabbitat o un
  * export de Toby. Se detecta por el contenido, no por el nombre del archivo.
  */
-export async function importAnyFile(text: string): Promise<AnyImportResult> {
+export async function importAnyFile(text: string, workspaceId?: string): Promise<AnyImportResult> {
   const data = parseJson(text);
 
   if (isRecord(data) && data.format === EXPORT_FORMAT) {
-    return { source: 'tabbitat', result: await importFile(parseExport(text)), skipped: 0 };
+    return { source: 'tabbitat', result: await importFile(parseExport(text), { workspaceId }), skipped: 0 };
   }
 
   if (isTobyExport(data)) {
     const parsed = parseTobyExport(text);
     return {
       source: 'toby',
-      result: await importFile(tobyToExportFile(parsed), { adoptEmptySpace: true }),
+      result: await importFile(tobyToExportFile(parsed), { adoptEmptySpace: true, workspaceId }),
       skipped: parsed.skipped,
     };
   }

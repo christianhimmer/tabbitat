@@ -21,10 +21,26 @@ export interface Syncable {
 }
 
 /**
- * Espacio: contenedor raíz. `personal` vive solo en el navegador;
- * `shared` siempre tiene servidor (fase 3).
+ * Mesa de trabajo: el nivel más alto. Agrupa espacios y es lo que se comparte
+ * con otras personas (familia, equipo) cuando exista el servidor.
+ */
+export interface Workspace extends Syncable {
+  name: string;
+  /** Color del logo; si es null se deriva del nombre. */
+  color?: string | null;
+  /** Logo como data URL (256 px máx). */
+  logo?: string | null;
+  position: number;
+  createdAt: number;
+}
+
+/**
+ * Espacio: vive dentro de una mesa de trabajo. `personal` vive solo en el
+ * navegador; `shared` siempre tiene servidor (fase 3).
  */
 export interface Space extends Syncable {
+  /** Mesa de trabajo a la que pertenece. */
+  workspaceId: string;
   name: string;
   kind: SpaceKind;
   /** Color elegido a mano; si es null se deriva del nombre. */
@@ -65,8 +81,13 @@ export interface Card extends Syncable {
   createdAt: number;
 }
 
+/**
+ * Etiqueta: **privada de quien la creó**. `ownerId` null = usuario local.
+ * Cuando haya servidor, las etiquetas de otras personas no se listan.
+ */
 export interface Label extends Syncable {
   spaceId: string;
+  ownerId: string | null;
   name: string;
   color: string | null;
   position: number;

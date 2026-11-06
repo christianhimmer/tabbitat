@@ -2300,3 +2300,43 @@ button:disabled {
   padding: 0 8px;
   border-radius: 11px;
 }
+
+/* ------------------------------------------------- Mesa de trabajo: logo -- */
+
+.workspace-wrap {
+  position: relative;
+}
+
+.workspace-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex: none;
+}
+
+.workspace-logo.is-big {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.avatar.is-photo {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.menu.rail-menu.is-wide {
+  min-width: 210px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  text-align: left;
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { browser } from 'wxt/browser';
-import type { Label, Space } from '@/db/types';
+import { fileToImage } from '@/lib/image';
+import type { Label, Workspace } from '@/db/types';
 import type { ThemeMode } from '@/db/uiState';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { colorFor } from './Favicon';
@@ -19,8 +20,8 @@ interface Props {
   onSection: (section: SettingsSection) => void;
   onClose: () => void;
 
-  profile: { name: string; avatarColor: string | null };
-  onProfile: (changes: { name?: string; avatarColor?: string | null }) => void;
+  profile: { name: string; avatarColor: string | null; avatarImage: string | null };
+  onProfile: (changes: { name?: string; avatarColor?: string | null; avatarImage?: string | null }) => void;
 
   theme: ThemeMode;
   openInBackground: boolean;
@@ -34,9 +35,9 @@ interface Props {
   onDeleteLabel: (id: string) => void;
   labelUsage: Record<string, number>;
 
-  space: Space | null;
-  onSpace: (changes: { name?: string; color?: string | null }) => void;
-  onDeleteSpace: () => void;
+  workspace: Workspace | null;
+  onWorkspace: (changes: { name?: string; color?: string | null; logo?: string | null }) => void;
+  onDeleteWorkspace: () => void;
 
   onExport: () => void;
   onImport: (file: File) => void;
@@ -135,18 +136,44 @@ function ProfileSection({ profile, onProfile }: Props) {
   return (
     <>
       <div className="profile-row">
-        <span
-          className="avatar is-big"
-          style={{ background: profile.avatarColor ?? colorFor(profile.name) }}
-          aria-hidden="true"
-        >
-          {profile.name.trim().charAt(0).toUpperCase() || '?'}
-        </span>
+        {profile.avatarImage ? (
+          <img className="avatar is-big is-photo" src={profile.avatarImage} alt="" />
+        ) : (
+          <span
+            className="avatar is-big"
+            style={{ background: profile.avatarColor ?? colorFor(profile.name) }}
+            aria-hidden="true"
+          >
+            {profile.name.trim().charAt(0).toUpperCase() || '?'}
+          </span>
+        )}
         <div className="profile-text">
           <strong>{profile.name || 'Sin nombre'}</strong>
           <span>Sin cuenta: tus datos viven solo en este navegador.</span>
         </div>
+        <label className="button ghost">
+          Cambiar foto
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              void fileToImage(file)
+                .then((avatarImage) => onProfile({ avatarImage }))
+                .catch(() => undefined);
+            }}
+          />
+        </label>
       </div>
+
+      {profile.avatarImage && (
+        <button type="button" className="link-button" onClick={() => onProfile({ avatarImage: null })}>
+          Quitar foto
+        </button>
+      )}
 
       <label className="field">
         <span>Nombre</span>
@@ -359,22 +386,48 @@ function TagsSection({ labels, labelUsage, onCreateLabel, onRenameLabel, onColor
   );
 }
 
-function WorkspaceSection({ space, onSpace, onDeleteSpace, onExport, onImport }: Props) {
-  const [name, setName] = useState(space?.name ?? '');
+function WorkspaceSection({ workspace, onWorkspace, onDeleteWorkspace, onExport, onImport }: Props) {
+  const [name, setName] = useState(workspace?.name ?? '');
 
   return (
     <>
       <div className="profile-row">
-        <span
-          className="workspace-chip is-big"
-          style={{ background: space?.color ?? colorFor(space?.name ?? 'Tabbitat') }}
-          aria-hidden="true"
-        />
+        {workspace?.logo ? (
+          <img className="workspace-logo is-big" src={workspace.logo} alt="" />
+        ) : (
+          <span
+            className="workspace-chip is-big"
+            style={{ background: workspace?.color ?? colorFor(workspace?.name ?? 'Tabbitat') }}
+            aria-hidden="true"
+          />
+        )}
         <div className="profile-text">
-          <strong>{space?.name ?? 'Sin espacio'}</strong>
+          <strong>{workspace?.name ?? 'Sin mesa'}</strong>
           <span>Solo en este navegador hasta que exista el servidor.</span>
         </div>
+        <label className="button ghost">
+          Cambiar logo
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              void fileToImage(file)
+                .then((logo) => onWorkspace({ logo }))
+                .catch(() => undefined);
+            }}
+          />
+        </label>
       </div>
+
+      {workspace?.logo && (
+        <button type="button" className="link-button" onClick={() => onWorkspace({ logo: null })}>
+          Quitar logo
+        </button>
+      )}
 
       <label className="field">
         <span>Nombre de la mesa de trabajo</span>
@@ -383,7 +436,7 @@ function WorkspaceSection({ space, onSpace, onDeleteSpace, onExport, onImport }:
           onChange={(event) => setName(event.target.value)}
           onBlur={() => {
             const trimmed = name.trim();
-            if (trimmed && trimmed !== space?.name) onSpace({ name: trimmed });
+            if (trimmed && trimmed !== workspace?.name) onWorkspace({ name: trimmed });
           }}
         />
       </label>
@@ -393,18 +446,18 @@ function WorkspaceSection({ space, onSpace, onDeleteSpace, onExport, onImport }:
         <div className="swatch-row">
           <button
             type="button"
-            className={`swatch-btn is-none${(space?.color ?? null) === null ? ' is-checked' : ''}`}
+            className={`swatch-btn is-none${(workspace?.color ?? null) === null ? ' is-checked' : ''}`}
             title="Automático"
-            onClick={() => onSpace({ color: null })}
+            onClick={() => onWorkspace({ color: null })}
           />
           {COLOR_OPTIONS.map((option) => (
             <button
               key={option.name}
               type="button"
-              className={`swatch-btn${space?.color === option.hex ? ' is-checked' : ''}`}
+              className={`swatch-btn${workspace?.color === option.hex ? ' is-checked' : ''}`}
               title={option.label}
               style={{ background: option.hex }}
-              onClick={() => onSpace({ color: option.hex })}
+              onClick={() => onWorkspace({ color: option.hex })}
             />
           ))}
         </div>
@@ -447,7 +500,7 @@ function WorkspaceSection({ space, onSpace, onDeleteSpace, onExport, onImport }:
           <strong>Eliminar esta mesa de trabajo</strong>
           <span>Borra sus colecciones y pestañas. No se puede deshacer.</span>
         </div>
-        <button type="button" className="button is-danger" onClick={onDeleteSpace}>
+        <button type="button" className="button is-danger" onClick={onDeleteWorkspace}>
           Eliminar
         </button>
       </div>
@@ -455,7 +508,7 @@ function WorkspaceSection({ space, onSpace, onDeleteSpace, onExport, onImport }:
   );
 }
 
-function MembersSection({ space }: Props) {
+function MembersSection({ workspace }: Props) {
   return (
     <>
       <p className="settings-note">
@@ -484,7 +537,7 @@ function MembersSection({ space }: Props) {
       </div>
 
       <p className="settings-note">
-        Mesa actual: <strong>{space?.name ?? '—'}</strong>
+        Mesa actual: <strong>{workspace?.name ?? '—'}</strong>
       </p>
     </>
   );

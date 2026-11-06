@@ -43,6 +43,7 @@ async function seed() {
   const label: Label = {
     ...base(),
     spaceId: space.id,
+    ownerId: null,
     name: 'Leer',
     color: '#f59e0b',
     position: 1000,

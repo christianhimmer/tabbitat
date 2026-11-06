@@ -9,7 +9,7 @@
  */
 
 import { db } from './db';
-import { base, POSITION_STEP, touch } from './repo';
+import { base, ensureDefaultWorkspace, POSITION_STEP, touch } from './repo';
 import type { Card, Label, ListKind, Space, SpaceKind, TabList } from './types';
 import { isRecord, numberOr, parseJson, stringList, stringOr, stringOrNull } from '@/lib/json';
 import { nameKey, uniqueName } from '@/lib/names';
@@ -272,6 +272,7 @@ async function mergeSpace(spaceId: string, source: ExportSpace, result: ImportRe
     const row: Label = {
       ...base(),
       spaceId,
+      ownerId: null,
       name: label.name.trim(),
       color: label.color,
       position: nextLabelPosition,
@@ -364,6 +365,7 @@ async function resolveSpace(
   source: ExportSpace,
   result: ImportResult,
   adoptEmptySpace: boolean,
+  workspaceId: string,
 ): Promise<Space> {
   const spaces = (await db.spaces.toArray()).filter(isAlive);
   const wanted = source.name.trim();
@@ -386,6 +388,7 @@ async function resolveSpace(
 
   const space: Space = {
     ...base(),
+    workspaceId,
     name: wanted || 'Importado',
     kind: source.kind,
     ownerId: null,
@@ -418,6 +421,8 @@ export interface ImportFileOptions {
    * nuevo al lado. Lo usa el importador de Toby (ADR-010).
    */
   adoptEmptySpace?: boolean;
+  /** Mesa de trabajo donde caen los espacios importados. */
+  workspaceId?: string;
 }
 
 /**
@@ -426,10 +431,11 @@ export interface ImportFileOptions {
  */
 export async function importFile(file: ExportFile, options: ImportFileOptions = {}): Promise<ImportResult> {
   const result = emptyResult();
+  const workspaceId = options.workspaceId ?? (await ensureDefaultWorkspace()).id;
 
   await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
     for (const source of file.spaces) {
-      const target = await resolveSpace(source, result, options.adoptEmptySpace === true);
+      const target = await resolveSpace(source, result, options.adoptEmptySpace === true, workspaceId);
       await mergeSpace(target.id, source, result);
     }
   });
