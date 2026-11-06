@@ -38,3 +38,6 @@ reference/
 referencia/
 *gettoby*
 *toby*.crx
+
+# Capturas de prueba: no van al repo (los iconos viven en public/icon)
+/*.png
