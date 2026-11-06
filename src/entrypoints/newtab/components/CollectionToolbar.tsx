@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { COLOR_OPTIONS, colorLabel } from '@/lib/tabColors';
 import type { CollectionOrder, TabsView } from '@/db/uiState';
+import type { Label } from '@/db/types';
 import { DragIcon, FilterIcon, ViewIcon } from './icons';
 
 interface Props {
   order: CollectionOrder;
   view: TabsView;
   colorFilter: string | null;
+  labels: Label[];
+  tagFilter: string | null;
   onOrder: (order: CollectionOrder) => void;
   onView: (view: TabsView) => void;
   onColorFilter: (color: string | null) => void;
+  onTagFilter: (tagId: string | null) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
 }
@@ -41,9 +45,12 @@ export function CollectionToolbar({
   order,
   view,
   colorFilter,
+  labels,
+  tagFilter,
   onOrder,
   onView,
   onColorFilter,
+  onTagFilter,
   onExpandAll,
   onCollapseAll,
 }: Props) {

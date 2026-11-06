@@ -4,7 +4,7 @@
  */
 
 import { db } from './db';
-import { cardTitle, type Card, type ListKind, type Space, type TabList } from './types';
+import { cardTitle, type Card, type Label, type ListKind, type Space, type TabList } from './types';
 import { newId } from '@/lib/ids';
 import { nameKey, uniqueName } from '@/lib/names';
 import { urlKey } from '@/lib/url';
@@ -193,11 +193,34 @@ export async function moveList(
 }
 
 /**
+ * Mueve una colección a otro espacio, arrastrando sus pestañas.
+ * Se usa en el diálogo "Mover" de la selección de colecciones.
+ */
+export async function moveListToSpace(listId: string, spaceId: string): Promise<void> {
+  const list = await db.lists.get(listId);
+  if (!list || list.spaceId === spaceId) return;
+
+  const siblings = alive(await db.lists.where('spaceId').equals(spaceId).toArray());
+
+  await db.transaction('rw', db.lists, db.cards, async () => {
+    await db.lists.update(listId, {
+      spaceId,
+      position: maxPosition(siblings) + POSITION_STEP,
+      ...touch(),
+    });
+
+    const cards = await db.cards.where('listId').equals(listId).toArray();
+    for (const card of cards) {
+      if (card.deletedAt === null) await db.cards.update(card.id, { spaceId, ...touch() });
+    }
+  });
+}
+
+/**
  * Fusiona dos colecciones: las pestañas de `sourceId` pasan a `targetId`
  * (saltando URLs repetidas) y la de origen queda borrada. Devuelve cuántas se
  * movieron.
- */
-export async function mergeLists(sourceId: string, targetId: string): Promise<number> {
+ */export async function mergeLists(sourceId: string, targetId: string): Promise<number> {
   if (sourceId === targetId) return 0;
 
   return db.transaction('rw', db.lists, db.cards, async () => {
@@ -236,6 +259,49 @@ export async function mergeLists(sourceId: string, targetId: string): Promise<nu
     await db.lists.update(sourceId, { deletedAt: gone.updatedAt, ...gone });
     return moved;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Etiquetas
+// ---------------------------------------------------------------------------
+
+export async function listLabels(spaceId: string): Promise<Label[]> {
+  const rows = await db.labels.where('spaceId').equals(spaceId).toArray();
+  return alive(rows);
+}
+
+/** Devuelve la etiqueta con ese nombre, creándola si no existe. */
+export async function ensureLabel(spaceId: string, name: string): Promise<Label | null> {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+
+  const rows = alive(await db.labels.where('spaceId').equals(spaceId).toArray());
+  const existing = rows.find((label) => nameKey(label.name) === nameKey(trimmed));
+  if (existing) return existing;
+
+  const label: Label = {
+    ...base(),
+    spaceId,
+    name: trimmed,
+    color: null,
+    position: maxPosition(rows) + POSITION_STEP,
+  };
+  await db.labels.add(label);
+  return label;
+}
+
+/** Fija las etiquetas de una tarjeta a partir de nombres (crea las que falten). */
+export async function setCardLabelsByNames(
+  spaceId: string,
+  cardId: string,
+  names: string[],
+): Promise<void> {
+  const ids: string[] = [];
+  for (const name of names) {
+    const label = await ensureLabel(spaceId, name);
+    if (label) ids.push(label.id);
+  }
+  await db.cards.update(cardId, { labelIds: ids, ...touch() });
 }
 
 // ---------------------------------------------------------------------------

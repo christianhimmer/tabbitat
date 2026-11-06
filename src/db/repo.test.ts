@@ -7,17 +7,22 @@ import {
   countCardsByList,
   createList,
   createSession,
+  createSpace,
   deleteCard,
   deleteList,
   ensureDefaultSpace,
+  ensureLabel,
   listCards,
+  listLabels,
   listLists,
   listSessions,
   mergeLists,
   moveCard,
   moveList,
+  moveListToSpace,
   searchCards,
   sessionUrls,
+  setCardLabelsByNames,
   setListColor,
   sortListByTitle,
   updateCard,
@@ -339,6 +344,59 @@ describe('orden, color y fusión de listas', () => {
 
     await setListColor(list.id, null);
     expect((await listLists(space.id))[0]?.color).toBeNull();
+  });
+});
+
+describe('etiquetas', () => {
+  it('crea la etiqueta una sola vez y reutiliza por nombre', async () => {
+    const space = await ensureDefaultSpace();
+    const first = await ensureLabel(space.id, 'Cliente');
+    const again = await ensureLabel(space.id, ' cliente ');
+
+    expect(first?.id).toBe(again?.id);
+    expect(await listLabels(space.id)).toHaveLength(1);
+  });
+
+  it('asigna etiquetas a una tarjeta creando las que faltan', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Links');
+    await addCards(list.id, [{ url: 'https://uno.com' }]);
+    const [card] = await listCards(list.id);
+
+    await setCardLabelsByNames(space.id, card!.id, ['Cliente', 'Diseño']);
+
+    const [updated] = await listCards(list.id);
+    expect(updated?.labelIds).toHaveLength(2);
+    expect((await listLabels(space.id)).map((label) => label.name).sort()).toEqual(['Cliente', 'Diseño']);
+  });
+
+  it('quita etiquetas al guardar una lista vacía', async () => {
+    const space = await ensureDefaultSpace();
+    const list = await createList(space.id, 'Links');
+    await addCards(list.id, [{ url: 'https://uno.com' }]);
+    const [card] = await listCards(list.id);
+
+    await setCardLabelsByNames(space.id, card!.id, ['Cliente']);
+    await setCardLabelsByNames(space.id, card!.id, []);
+
+    const [updated] = await listCards(list.id);
+    expect(updated?.labelIds).toEqual([]);
+  });
+});
+
+describe('mover colecciones de espacio', () => {
+  it('cambia la colección y sus pestañas de espacio', async () => {
+    const a = await ensureDefaultSpace();
+    const b = await createSpace('Trabajo');
+    const list = await createList(a.id, 'Mía');
+    await addCards(list.id, [{ url: 'https://uno.com' }]);
+
+    await moveListToSpace(list.id, b.id);
+
+    expect(await listLists(a.id)).toHaveLength(0);
+    expect((await listLists(b.id)).map((l) => l.name)).toEqual(['Mía']);
+    const [card] = await listCards(list.id);
+    expect(card?.spaceId).toBe(b.id);
   });
 });
 

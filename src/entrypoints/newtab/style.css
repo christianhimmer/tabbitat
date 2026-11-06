@@ -790,6 +790,28 @@ button:disabled {
   border-radius: 10px;
 }
 
+.collection-check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.collection:hover .collection-check,
+.collection-check:focus-visible,
+.collection-check.is-checked {
+  opacity: 1;
+}
+
+.collection:hover .chevron {
+  display: none;
+}
+
 .chevron {
   display: grid;
   place-items: center;
@@ -1057,6 +1079,7 @@ button:disabled {
 }
 
 .tab-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1098,6 +1121,82 @@ button:disabled {
 
 .tab-card-top .favicon {
   margin-top: 1px;
+}
+
+.tab-check-wrap {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.tab-check {
+  position: absolute;
+  inset: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.tab-card:hover .favicon,
+.tab-card.is-selected .favicon {
+  opacity: 0;
+}
+
+.tab-card:hover .tab-check,
+.tab-card.is-selected .tab-check {
+  opacity: 1;
+}
+
+.tab-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tab-check.is-checked,
+.collection-check.is-checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.tab-check.is-checked::after,
+.collection-check.is-checked::after {
+  content: '✓';
+  display: block;
+  color: #1c1917;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.tab-trash {
+  opacity: 0;
+}
+
+.tab-card:hover .tab-trash {
+  opacity: 1;
+}
+
+.tab-trash:hover {
+  color: var(--danger);
+}
+
+.tab-edit {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  opacity: 0;
+}
+
+.tab-card:hover .tab-edit,
+.tab-card:focus-within .tab-edit {
+  opacity: 1;
 }
 
 .tab-card-title {
@@ -1444,6 +1543,149 @@ button:disabled {
   }
 }
 
+/* ------------------------------------------------- Selección múltiple -- */
+
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
+  z-index: 32;
+}
+
+.selection-count {
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.selection-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+}
+
+.selection-action {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.selection-action:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+
+.selection-action.is-danger {
+  color: var(--danger);
+}
+
+/* ------------------------------------------------------------ Etiquetas -- */
+
+.tag-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+}
+
+.tag-input input {
+  flex: 1;
+  min-width: 120px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 11.5px;
+}
+
+.tag-chip button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.tag-chip.is-suggestion {
+  background: transparent;
+  border-color: var(--border);
+  border-style: dashed;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tag-chip.is-suggestion:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------- Exportar -- */
+
+.export-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.export-row:last-child {
+  border-bottom: 0;
+}
+
+.export-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.export-text strong {
+  font-size: 13px;
+}
+
+.export-text span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 /* ------------------------------------------------------------- Modal -- */
 
 .modal-overlay {
@@ -1524,7 +1766,8 @@ button:disabled {
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);

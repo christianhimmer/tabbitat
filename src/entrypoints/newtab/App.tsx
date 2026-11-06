@@ -10,15 +10,18 @@ import {
   deleteCard,
   deleteList,
   ensureDefaultSpace,
+  listLabels,
   listLists,
   listSessions,
   listSpaces,
   mergeLists,
   moveCard,
   moveList,
+  moveListToSpace,
   renameList,
   searchCards,
   sessionUrls,
+  setCardLabelsByNames,
   setListColor,
   sortListByTitle,
   updateCard,
@@ -27,7 +30,7 @@ import {
 import { exportFileName, exportToJson } from '@/db/backup';
 import { loadExpandedLists, loadPrefs, saveExpandedLists, savePrefs, type CollectionOrder, type TabsView } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
-import type { Card, Space, TabList } from '@/db/types';
+import type { Card, Label, Space, TabList } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
 import { SpaceRail, type Section } from './components/SpaceRail';
@@ -38,14 +41,19 @@ import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
 import { ExpandIcon, PencilIcon } from './components/icons';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { MoveDialog } from './components/MoveDialog';
+import { SelectionBar } from './components/SelectionBar';
+import { ExportDialog } from './components/ExportDialog';
 import { colorFor } from './components/Favicon';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
+import { buildExport, downloadFile } from '@/lib/exportLists';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
 const EMPTY_GROUPED: Record<string, Card[]> = {};
 const EMPTY_SPACES: Space[] = [];
+const EMPTY_LABELS: Label[] = [];
 
 /** "Ventana · 31 oct, 12:54" */
 function sessionName(date = new Date()): string {
@@ -83,7 +91,13 @@ export default function App() {
   const [editingSpace, setEditingSpace] = useState(false);
   const [spaceName, setSpaceName] = useState('');
   const [spaceColor, setSpaceColor] = useState<string | null>(null);
-  const [merge, setMerge] = useState<{ source: TabList; target: TabList } | null>(null);
+  const [merge, setMerge] = useState<{ sources: TabList[]; target: TabList } | null>(null);
+  const [selection, setSelection] = useState<
+    { kind: 'tabs'; ids: string[] } | { kind: 'collections'; ids: string[] } | null
+  >(null);
+  const [moving, setMoving] = useState<'tabs' | 'collections' | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -111,6 +125,12 @@ export default function App() {
     () => (spaceId ? cardsByList(spaceId) : Promise.resolve(EMPTY_GROUPED)),
     [spaceId],
     EMPTY_GROUPED,
+  );
+
+  const labels = useLiveQuery(
+    () => (spaceId ? listLabels(spaceId) : Promise.resolve(EMPTY_LABELS)),
+    [spaceId],
+    EMPTY_LABELS,
   );
 
   // Dexie deja el resultado anterior hasta resolver la nueva consulta al
@@ -196,9 +216,20 @@ export default function App() {
     [grouped],
   );
 
-  /** Colecciones visibles según filtro de color y orden elegido. */
+  /** Colecciones visibles según filtro de color/etiqueta y orden elegido. */
   const visibleLists = useMemo(() => {
-    const filtered = colorFilter ? lists.filter((list) => list.color === colorFilter) : lists;
+    const withTag =
+      tagFilter === null
+        ? null
+        : new Set(
+            Object.entries(grouped)
+              .filter(([, cards]) => cards.some((card) => card.labelIds.includes(tagFilter)))
+              .map(([listId]) => listId),
+          );
+
+    const filtered = lists.filter(
+      (list) => (!colorFilter || list.color === colorFilter) && (!withTag || withTag.has(list.id)),
+    );
     if (order === 'custom') return filtered;
 
     const sorted = [...filtered];
@@ -208,7 +239,14 @@ export default function App() {
     if (order === 'modified') sorted.sort((a, b) => b.updatedAt - a.updatedAt);
     if (order === 'created') sorted.sort((a, b) => b.createdAt - a.createdAt);
     return sorted;
-  }, [lists, order, colorFilter]);
+  }, [lists, order, colorFilter, tagFilter, grouped]);
+
+  const allCards = useMemo(() => Object.values(grouped).flat(), [grouped]);
+
+  const selectedCards = useMemo(
+    () => new Set(selection?.kind === 'tabs' ? selection.ids : []),
+    [selection],
+  );
 
   // ---------------------------------------------------------------------------
   // Espacios y navegación
@@ -472,7 +510,7 @@ export default function App() {
     if (!source || source.kind !== target.kind) return;
 
     if (zone === 'merge') {
-      setMerge({ source, target });
+      setMerge({ sources: [source], target });
       return;
     }
 
@@ -482,9 +520,108 @@ export default function App() {
 
   const confirmMerge = async () => {
     if (!merge) return;
-    const moved = await mergeLists(merge.source.id, merge.target.id);
+    let moved = 0;
+    for (const source of merge.sources) moved += await mergeLists(source.id, merge.target.id);
+    setSelection(null);
     setMerge(null);
-    setToast(`“${merge.source.name}” se unió a “${merge.target.name}” · ${moved} pestañas`);
+    setToast(`Se combinaron en “${merge.target.name}” · ${moved} pestañas movidas`);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Selección múltiple
+  // ---------------------------------------------------------------------------
+
+  const toggleTabSelection = (card: Card) => {
+    setSelection((current) => {
+      if (!current || current.kind !== 'tabs') return { kind: 'tabs', ids: [card.id] };
+      const ids = current.ids.includes(card.id)
+        ? current.ids.filter((id) => id !== card.id)
+        : [...current.ids, card.id];
+      return ids.length > 0 ? { kind: 'tabs', ids } : null;
+    });
+  };
+
+  const toggleCollectionSelection = (list: TabList) => {
+    setSelection((current) => {
+      if (!current || current.kind !== 'collections') return { kind: 'collections', ids: [list.id] };
+      const ids = current.ids.includes(list.id)
+        ? current.ids.filter((id) => id !== list.id)
+        : [...current.ids, list.id];
+      return ids.length > 0 ? { kind: 'collections', ids } : null;
+    });
+  };
+
+  const selectAllCollections = () => {
+    setSelection({ kind: 'collections', ids: visibleLists.map((list) => list.id) });
+  };
+
+  const openSelectedTabs = async () => {
+    if (!selection || selection.kind !== 'tabs') return;
+    let opened = 0;
+    for (const id of selection.ids) {
+      const card = allCards.find((row) => row.id === id);
+      if (!card) continue;
+      await browser.tabs.create({ url: card.url, active: false });
+      opened += 1;
+    }
+    setToast(`${opened} pestañas abiertas`);
+  };
+
+  const deleteSelection = async () => {
+    if (!selection) return;
+    const what = selection.kind === 'tabs' ? 'pestañas' : 'colecciones';
+    if (!window.confirm(`¿Borrar ${selection.ids.length} ${what}?`)) return;
+
+    if (selection.kind === 'tabs') {
+      for (const id of selection.ids) await deleteCard(id);
+    } else {
+      for (const id of selection.ids) await deleteList(id);
+    }
+    setSelection(null);
+    setToast('Selección borrada');
+  };
+
+  const mergeSelection = () => {
+    if (!selection || selection.kind !== 'collections' || selection.ids.length < 2) return;
+    const ids = selection.ids;
+    const target = spaceCollections.find((list) => list.id === ids[ids.length - 1]);
+    const sources = ids
+      .slice(0, -1)
+      .map((id) => spaceCollections.find((list) => list.id === id))
+      .filter((list): list is TabList => Boolean(list));
+    if (target && sources.length > 0) setMerge({ sources, target });
+  };
+
+  const applyMove = async (targetSpaceId: string, targetListId: string | null, newName: string | null) => {
+    if (!selection) return;
+    const kind = selection.kind;
+    const ids = selection.ids;
+    setMoving(null);
+
+    if (kind === 'tabs') {
+      let listId = targetListId;
+      if (!listId) {
+        const created = await createList(targetSpaceId, newName ?? 'Sin título');
+        listId = created.id;
+      }
+      for (const id of ids) await moveCard(id, listId, Number.MAX_SAFE_INTEGER);
+      setToast(`${ids.length} pestañas movidas`);
+    } else {
+      for (const id of ids) await moveListToSpace(id, targetSpaceId);
+      setToast(`${ids.length} colecciones movidas`);
+    }
+
+    setSelection(null);
+    if (targetSpaceId !== spaceId) selectSpace(targetSpaceId);
+  };
+
+  const exportSelection = (format: 'json' | 'html' | 'txt') => {
+    if (!selection || selection.kind !== 'collections') return;
+    const chosen = spaceCollections.filter((list) => selection.ids.includes(list.id));
+    const { content, filename, type } = buildExport(format, chosen, grouped, activeSpace?.name ?? 'Tabbitat');
+    downloadFile(content, filename, type);
+    setExportOpen(false);
+    setToast('Descarga lista');
   };
 
   // ---------------------------------------------------------------------------
@@ -650,9 +787,12 @@ export default function App() {
                   order={order}
                   view={view}
                   colorFilter={colorFilter}
+                  labels={labels}
+                  tagFilter={tagFilter}
                   onOrder={setOrder}
                   onView={setView}
                   onColorFilter={setColorFilter}
+                  onTagFilter={setTagFilter}
                   onExpandAll={expandAll}
                   onCollapseAll={collapseAll}
                 />
@@ -706,6 +846,8 @@ export default function App() {
                     key={card.id}
                     card={card}
                     listName={listNames.get(card.listId)}
+                    selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
+                    onSelect={toggleTabSelection}
                     onOpen={(row) => void browser.tabs.create({ url: row.url })}
                     onDelete={(row) => void deleteCard(row.id)}
                     onEdit={setEditing}
@@ -736,10 +878,14 @@ export default function App() {
                   cards={grouped[list.id] ?? EMPTY_CARDS}
                   view={view}
                   expanded={expanded.has(list.id)}
+                  selected={selection?.kind === 'collections' && selection.ids.includes(list.id)}
+                  onSelect={() => toggleCollectionSelection(list)}
+                  selectedCards={selectedCards}
                   dragging={dragActive}
                   onToggle={() => toggle(list.id)}
                   onOpenCard={(card) => void browser.tabs.create({ url: card.url })}
                   onEditCard={setEditing}
+                  onSelectCard={toggleTabSelection}
                   onDeleteCard={(card) => void deleteCard(card.id)}
                   onOpenAll={() => void openAll(list)}
                   onRestore={() => void restoreSession(list)}
@@ -783,12 +929,15 @@ export default function App() {
       {editing && (
         <TabEditor
           card={editing}
+          labels={labels}
           onClose={() => setEditing(null)}
           onSave={(changes) => {
-            void updateCard(editing.id, changes).then(() => {
+            void (async () => {
+              await updateCard(editing.id, { customTitle: changes.customTitle, note: changes.note });
+              if (spaceId) await setCardLabelsByNames(spaceId, editing.id, changes.tags);
               setEditing(null);
               setToast('Pestaña actualizada');
-            });
+            })();
           }}
         />
       )}
@@ -796,10 +945,48 @@ export default function App() {
       {merge && (
         <ConfirmDialog
           title="¿Combinar colecciones?"
-          body={`“${merge.source.name}” se combinará con “${merge.target.name}”. Sus pestañas pasan a la segunda y la primera desaparece.`}
+          body={
+            merge.sources.length === 1
+              ? `“${merge.sources[0]!.name}” se combinará con “${merge.target.name}”. Sus pestañas pasan a la segunda y la primera desaparece.`
+              : `Las ${merge.sources.length} colecciones seleccionadas se combinarán en “${merge.target.name}”.`
+          }
           confirmLabel="Combinar"
           onCancel={() => setMerge(null)}
           onConfirm={() => void confirmMerge()}
+        />
+      )}
+
+      {moving && selection && (
+        <MoveDialog
+          kind={moving}
+          count={selection.ids.length}
+          spaces={spaces}
+          currentSpaceId={spaceId}
+          onClose={() => setMoving(null)}
+          onMove={(targetSpaceId, targetListId, newName) => void applyMove(targetSpaceId, targetListId, newName)}
+        />
+      )}
+
+      {exportOpen && selection?.kind === 'collections' && (
+        <ExportDialog
+          count={selection.ids.length}
+          onDownload={exportSelection}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {selection && (
+        <SelectionBar
+          kind={selection.kind}
+          count={selection.ids.length}
+          onDeselect={() => setSelection(null)}
+          onSelectAll={selection.kind === 'collections' ? selectAllCollections : undefined}
+          onOpen={selection.kind === 'tabs' ? () => void openSelectedTabs() : undefined}
+          onMove={() => setMoving(selection.kind)}
+          onMerge={selection.kind === 'collections' ? mergeSelection : undefined}
+          onExport={selection.kind === 'collections' ? () => setExportOpen(true) : undefined}
+          onDelete={() => void deleteSelection()}
+          onClose={() => setSelection(null)}
         />
       )}
 

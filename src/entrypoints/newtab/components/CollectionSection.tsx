@@ -22,11 +22,16 @@ interface Props {
   /** Cómo se dibujan las pestañas dentro. */
   view: TabsView;
   expanded: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  /** Ids de pestañas seleccionadas (la selección es global al espacio). */
+  selectedCards: ReadonlySet<string>;
   /** Hay una pestaña arrastrándose en este momento. */
   dragging: boolean;
   onToggle: () => void;
   onOpenCard: (card: Card) => void;
   onEditCard: (card: Card) => void;
+  onSelectCard: (card: Card) => void;
   onDeleteCard: (card: Card) => void;
   onOpenAll: () => void;
   onRestore: () => void;
@@ -50,10 +55,14 @@ export function CollectionSection({
   cards,
   view,
   expanded,
+  selected,
+  onSelect,
+  selectedCards,
   dragging,
   onToggle,
   onOpenCard,
   onEditCard,
+  onSelectCard,
   onDeleteCard,
   onOpenAll,
   onRestore,
@@ -136,8 +145,7 @@ export function CollectionSection({
     >
       <header
         className="collection-head"
-        draggable={!renaming}
-        onDragStart={(event) => setDragList(event, { id: list.id })}
+        draggable={!renaming}        onDragStart={(event) => setDragList(event, { id: list.id })}
         onDragEnd={() => setListZone(null)}
         onDragOver={(event) => {
           if (!hasDragList(event)) return;
@@ -166,6 +174,17 @@ export function CollectionSection({
           if (!renaming) onToggle();
         }}
       >
+        <button
+          type="button"
+          className={`collection-check${selected ? ' is-checked' : ''}`}
+          aria-pressed={selected}
+          title={selected ? 'Quitar de la selección' : 'Seleccionar colección'}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect();
+          }}
+        />
+
         <button
           type="button"
           className={`chevron${expanded ? ' is-open' : ''}`}
@@ -332,7 +351,9 @@ export function CollectionSection({
                 >
                   <TabCard
                     card={card}
+                    selected={selectedCards.has(card.id)}
                     onDragStart={(event, target) => setDragCard(event, { id: target.id, listId: list.id })}
+                    onSelect={onSelectCard}
                     onOpen={onOpenCard}
                     onDelete={onDeleteCard}
                     onEdit={onEditCard}

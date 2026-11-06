@@ -1,29 +1,49 @@
 import { useEffect, useRef, useState } from 'react';
-import { cardTitle, type Card } from '@/db/types';
+import { cardTitle, type Card, type Label } from '@/db/types';
 import { hostOf } from '@/lib/url';
 import { Favicon } from './Favicon';
 
 interface Props {
   card: Card;
+  labels: Label[];
   onClose: () => void;
-  onSave: (changes: { customTitle: string | null; note: string | null }) => void;
+  onSave: (changes: { customTitle: string | null; note: string | null; tags: string[] }) => void;
 }
 
 /**
- * Editor de una pestaña guardada: título propio y nota.
+ * Editor de una pestaña guardada: título, nota y etiquetas.
  *
- * Toby llama a esto "Edit tab" / "Add Note" y lo abre en un modal; aquí igual,
- * porque una tarjeta de 200 px no da para un textarea cómodo.
+ * Las etiquetas se escriben separadas por coma (estilo RankMath) o se eligen de
+ * las que ya existen. Las que no existen se crean al guardar.
  */
-export function TabEditor({ card, onClose, onSave }: Props) {
+export function TabEditor({ card, labels, onClose, onSave }: Props) {
   const [title, setTitle] = useState(card.customTitle ?? card.title);
   const [note, setNote] = useState(card.note ?? '');
+  const [tags, setTags] = useState<string[]>(() =>
+    card.labelIds
+      .map((id) => labels.find((label) => label.id === id)?.name)
+      .filter((name): name is string => Boolean(name)),
+  );
+  const [entry, setEntry] = useState('');
   const firstField = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     firstField.current?.focus();
     firstField.current?.select();
   }, []);
+
+  const save = () => {
+    const pending = entry.trim();
+    const finalTags = pending ? mergeTags(tags, [pending]) : tags;
+    const cleanTitle = title.trim();
+    const cleanNote = note.trim();
+
+    onSave({
+      customTitle: cleanTitle && cleanTitle !== card.title ? cleanTitle : null,
+      note: cleanNote || null,
+      tags: finalTags,
+    });
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -37,15 +57,23 @@ export function TabEditor({ card, onClose, onSave }: Props) {
     return () => document.removeEventListener('keydown', onKey);
   });
 
-  const save = () => {
-    const cleanTitle = title.trim();
-    const cleanNote = note.trim();
-    onSave({
-      // Si el título queda igual al detectado, no se guarda como propio.
-      customTitle: cleanTitle && cleanTitle !== card.title ? cleanTitle : null,
-      note: cleanNote || null,
-    });
+  const addTags = (raw: string) => {
+    const names = raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (names.length === 0) return;
+    setTags((current) => mergeTags(current, names));
+    setEntry('');
   };
+
+  const removeTag = (name: string) => {
+    setTags((current) => current.filter((tag) => tag.toLowerCase() !== name.toLowerCase()));
+  };
+
+  const suggestions = labels.filter(
+    (label) => !tags.some((tag) => tag.toLowerCase() === label.name.toLowerCase()),
+  );
 
   return (
     <div
@@ -59,7 +87,7 @@ export function TabEditor({ card, onClose, onSave }: Props) {
         <header className="modal-head">
           <Favicon url={card.url} favIconUrl={card.favIconUrl} size={22} />
           <div className="modal-heading">
-            <h2>{cardTitle(card)}</h2>
+            <h2>Editar pestaña</h2>
             <span>{hostOf(card.url) || card.url}</span>
           </div>
         </header>
@@ -70,20 +98,66 @@ export function TabEditor({ card, onClose, onSave }: Props) {
             <input
               ref={firstField}
               value={title}
-              placeholder="Título de la pestaña"
+              placeholder={cardTitle(card)}
               onChange={(event) => setTitle(event.target.value)}
             />
           </label>
 
           <label className="field">
-            <span>Nota</span>
+            <span>Descripción</span>
             <textarea
               value={note}
-              rows={4}
+              rows={3}
               placeholder="Por qué la guardaste, qué falta hacer…"
               onChange={(event) => setNote(event.target.value)}
             />
           </label>
+
+          <div className="field">
+            <span>Etiquetas</span>
+            <div className="tag-input">
+              {tags.map((tag) => (
+                <span key={tag} className="tag-chip">
+                  {tag}
+                  <button type="button" title="Quitar etiqueta" onClick={() => removeTag(tag)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                value={entry}
+                placeholder={tags.length === 0 ? 'Escribe y separa con coma' : ''}
+                onChange={(event) => setEntry(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === ',' || event.key === 'Enter') {
+                    event.preventDefault();
+                    addTags(event.currentTarget.value);
+                  }
+                  if (event.key === 'Backspace' && entry === '' && tags.length > 0) {
+                    removeTag(tags[tags.length - 1]!);
+                  }
+                }}
+                onBlur={() => {
+                  if (entry.trim()) addTags(entry);
+                }}
+              />
+            </div>
+
+            {suggestions.length > 0 && (
+              <div className="tag-suggestions">
+                {suggestions.map((label) => (
+                  <button
+                    key={label.id}
+                    type="button"
+                    className="tag-chip is-suggestion"
+                    onClick={() => addTags(label.name)}
+                  >
+                    {label.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <p className="field-hint">
             El título original de la página no se pierde: solo se guarda uno propio si lo cambias.
@@ -102,4 +176,17 @@ export function TabEditor({ card, onClose, onSave }: Props) {
       </div>
     </div>
   );
+}
+
+/** Une etiquetas sin repetir (sin distinguir mayúsculas). */
+function mergeTags(current: string[], incoming: string[]): string[] {
+  const seen = new Set(current.map((tag) => tag.toLowerCase()));
+  const next = [...current];
+  for (const name of incoming) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push(name);
+  }
+  return next;
 }
