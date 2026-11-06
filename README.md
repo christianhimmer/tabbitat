@@ -5,9 +5,25 @@ colecciones, guarda y restaura sesiones completas, y encuéntralo todo al instan
 
 Sin cuenta. Sin límite de pestañas. Sin telemetría.
 
-> Estado: **fase 1 en curso**. Ya corre en Chrome: colecciones, sesiones
-> (guardar y restaurar ventanas completas), búsqueda, y exportación/importación
-> en JSON. 21 tests del modelo de datos.
+> Estado: **fase 1 completa**. Corre en Chrome con: colecciones en acordeón,
+> espacios con color, arrastrar y soltar pestañas, selección múltiple, mover,
+> combinar, exportar (JSON/HTML/TXT), sesiones, etiquetas por pestaña, grupos de
+> pestañas de Chrome y búsqueda. 57 tests del modelo de datos.
+
+## Qué hace hoy
+
+| Área | Detalle |
+|---|---|
+| **Espacios** | crear, renombrar y elegir color; cada espacio agrupa sus colecciones |
+| **Colecciones** | crear, renombrar, color, ordenar A–Z, borrar; acordeón con estado recordado |
+| **Pestañas** | guardar la actual, guardar ventana, arrastrar desde el panel de pestañas abiertas |
+| **Arrastrar** | pestaña abierta → colección; pestaña guardada → otra colección o reordenar; colección → reordenar o fusionar |
+| **Selección** | múltiple y excluyente (pestañas o colecciones); mover, combinar, exportar, borrar |
+| **Etiquetas** | por pestaña, se escriben separadas por coma o se eligen de las existentes |
+| **Sesiones** | guardar la ventana completa y restaurarla en una ventana nueva |
+| **Vista** | tarjetas, compacta, lista o cuadrícula; orden por fecha, nombre o manual |
+| **Respaldo** | exportar/importar JSON propio e importar el export de Toby |
+| **Atajos** | `/` busca, `Esc` limpia, `Ctrl+Enter` guarda el editor |
 
 ## Por qué existe
 
@@ -21,7 +37,7 @@ nada a ningún servidor: tus pestañas viven en tu navegador.
 2. **Sin cuenta.** No hay registro para usar la extensión.
 3. **Tus datos son tuyos.** Exportación en JSON abierto, siempre disponible.
 4. **Sin telemetría.** Cero analytics, cero llamadas a dominios de terceros.
-5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`. Nada más en v1.
+5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`, `tabGroups`.
 
 El servidor de sincronización (para espacios compartidos con familia o equipo) es
 **opcional** y se instala aparte, en tu propia infraestructura. Ver *Roadmap*.
@@ -123,8 +139,8 @@ ninguna absorba a la otra. Importar el mismo archivo dos veces no duplica nada.
 | Fase | Contenido |
 |---|---|
 | 0 | Nombre, licencia, scaffold, docs ✅ |
-| 1 | Newtab, colecciones, guardar/restaurar sesión, búsqueda, import/export, migración desde Toby (falta drag & drop e import de marcadores HTML) |
-| 2 | Etiquetas, notas, deduplicación, modo oscuro, omnibox, panel lateral |
+| 1 | Newtab, colecciones, sesiones, búsqueda, drag & drop, selección múltiple, etiquetas, export/import, migración desde Toby ✅ |
+| 2 | Importar marcadores HTML, omnibox `tb/`, panel lateral, temas manuales |
 | 3 | Servidor Docker: cuentas, espacios compartidos, invitaciones, sync |
 | 4 | Colecciones públicas, Next/to-do, roles finos |
 
