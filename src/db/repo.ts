@@ -304,6 +304,79 @@ export async function setCardLabelsByNames(
   await db.cards.update(cardId, { labelIds: ids, ...touch() });
 }
 
+
+// ---------------------------------------------------------------------------
+// Etiquetas: edición y borrado
+// ---------------------------------------------------------------------------
+
+export async function renameLabel(id: string, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  await db.labels.update(id, { name: trimmed, ...touch() });
+}
+
+export async function setLabelColor(id: string, color: string | null): Promise<void> {
+  await db.labels.update(id, { color, ...touch() });
+}
+
+/** Borra la etiqueta y la quita de todas las tarjetas. */
+export async function deleteLabel(id: string): Promise<void> {
+  const now = touch();
+  await db.transaction('rw', db.labels, db.cards, async () => {
+    const cards = await db.cards.toArray();
+    for (const card of cards) {
+      if (card.deletedAt !== null || !card.labelIds.includes(id)) continue;
+      await db.cards.update(card.id, {
+        labelIds: card.labelIds.filter((labelId) => labelId !== id),
+        ...touch(),
+      });
+    }
+    await db.labels.update(id, { deletedAt: now.updatedAt, ...now });
+  });
+}
+
+/** Ordena los espacios alfabéticamente. */
+export async function sortSpacesByName(): Promise<void> {
+  const rows = alive(await db.spaces.toArray()).sort((a, b) =>
+    a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }),
+  );
+  await db.transaction('rw', db.spaces, async () => {
+    let position = POSITION_STEP;
+    for (const row of rows) {
+      if (row.position !== position) await db.spaces.update(row.id, { position, ...touch() });
+      position += POSITION_STEP;
+    }
+  });
+}
+
+/** Borra un espacio con sus listas, tarjetas y etiquetas. Nunca deja cero. */
+export async function deleteSpace(id: string): Promise<boolean> {
+  const spaces = alive(await db.spaces.toArray());
+  if (spaces.length <= 1) return false;
+
+  const now = touch();
+  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
+    const cards = await db.cards.where('spaceId').equals(id).toArray();
+    for (const card of cards) {
+      if (card.deletedAt === null) await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+    }
+
+    const lists = await db.lists.where('spaceId').equals(id).toArray();
+    for (const list of lists) {
+      if (list.deletedAt === null) await db.lists.update(list.id, { deletedAt: now.updatedAt, ...touch() });
+    }
+
+    const labels = await db.labels.where('spaceId').equals(id).toArray();
+    for (const label of labels) {
+      if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
+    }
+
+    await db.spaces.update(id, { deletedAt: now.updatedAt, ...now });
+  });
+
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Sesiones (fotos de una ventana)
 // ---------------------------------------------------------------------------

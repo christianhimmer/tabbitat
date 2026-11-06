@@ -40,8 +40,14 @@ describe('preferencias del tablero', () => {
   });
 
   it('guarda y recupera orden, vista y filtro', async () => {
-    await savePrefs({ order: 'alpha', view: 'list', colorFilter: '#3ba55d' });
-    expect(await loadPrefs()).toEqual({ order: 'alpha', view: 'list', colorFilter: '#3ba55d' });
+    await savePrefs({ order: 'alpha', view: 'list', colorFilter: '#3ba55d', theme: 'dark', openInBackground: false });
+    expect(await loadPrefs()).toEqual({
+      order: 'alpha',
+      view: 'list',
+      colorFilter: '#3ba55d',
+      theme: 'dark',
+      openInBackground: false,
+    });
   });
 
   it('descarta valores inválidos sin romper', async () => {

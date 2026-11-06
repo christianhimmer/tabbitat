@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Space } from '@/db/types';
 import { colorFor } from './Favicon';
 
@@ -11,35 +11,59 @@ interface Props {
   query: string;
   collectionCount: number;
   sessionCount: number;
-  busy: boolean;
-  searchRef?: RefObject<HTMLInputElement | null>;
+  userName: string;
+  avatarColor: string | null;
+  searchRef?: React.RefObject<HTMLInputElement | null>;
   onSelectSpace: (id: string) => void;
   onCreateSpace: (name: string) => void;
+  onSortSpaces: () => void;
   onSection: (section: Section) => void;
   onQuery: (query: string) => void;
-  onExport: () => void;
-  onImportFile: (file: File) => void;
+  onOpenSettings: () => void;
+  onOpenWorkspace: () => void;
 }
 
-/** Riel izquierdo: espacios, búsqueda y respaldo. Igual que los "spaces" de Toby. */
+/**
+ * Riel izquierdo: marca, espacio actual, búsqueda, sesiones, lista de espacios
+ * y pie con Ajustes y usuario.
+ */
 export function SpaceRail({
   spaces,
   spaceId,
   section,
   query,
-  collectionCount,
   sessionCount,
-  busy,
+  userName,
+  avatarColor,
   searchRef,
   onSelectSpace,
   onCreateSpace,
+  onSortSpaces,
   onSection,
   onQuery,
-  onExport,
-  onImportFile,
+  onOpenSettings,
+  onOpenWorkspace,
 }: Props) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
+  const [filtering, setFiltering] = useState(false);
+  const [filter, setFilter] = useState('');
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const current = spaces.find((space) => space.id === spaceId) ?? null;
+  const visible = filter.trim()
+    ? spaces.filter((space) => space.name.toLowerCase().includes(filter.trim().toLowerCase()))
+    : spaces;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [menuOpen]);
 
   const submitSpace = (event: FormEvent) => {
     event.preventDefault();
@@ -48,12 +72,6 @@ export function SpaceRail({
     onCreateSpace(trimmed);
     setName('');
     setCreating(false);
-  };
-
-  const pickFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (file) onImportFile(file);
   };
 
   return (
@@ -66,6 +84,15 @@ export function SpaceRail({
         </span>
         <span className="brand-name">Tabbitat</span>
       </div>
+
+      <button type="button" className="workspace" onClick={onOpenWorkspace}>
+        <span
+          className="workspace-chip"
+          style={{ background: current?.color ?? colorFor(current?.name ?? 'Tabbitat') }}
+          aria-hidden="true"
+        />
+        <span className="workspace-name">{current?.name ?? 'Sin espacio'}</span>
+      </button>
 
       <div className="search-wrap">
         <input
@@ -81,17 +108,89 @@ export function SpaceRail({
         </kbd>
       </div>
 
-      <div className="rail-head">
+      <nav className="rail-nav">
+        <button
+          type="button"
+          className={`rail-item${section === 'sessions' ? ' is-active' : ''}`}
+          onClick={() => onSection('sessions')}
+        >
+          <span className="rail-icon" aria-hidden="true">
+            ◫
+          </span>
+          <span className="rail-label">Sesiones</span>
+          <span className="rail-count">{sessionCount}</span>
+        </button>
+      </nav>
+
+      <div className="rail-head" ref={menuRef}>
         <h2>Espacios</h2>
         <button
           type="button"
           className="ghost-icon"
-          title="Nuevo espacio"
-          onClick={() => setCreating((value) => !value)}
+          title="Opciones de espacios"
+          onClick={() => setMenuOpen((value) => !value)}
         >
-          +
+          ⋯
         </button>
+
+        {menuOpen && (
+          <div className="menu rail-menu">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                onSortSpaces();
+              }}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ↕
+              </span>
+              Ordenar espacios
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setFiltering(true);
+              }}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ⌕
+              </span>
+              Buscar espacios
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setCreating(true);
+              }}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ＋
+              </span>
+              Crear espacio
+            </button>
+          </div>
+        )}
       </div>
+
+      {filtering && (
+        <div className="search-wrap rail-filter">
+          <input
+            autoFocus
+            value={filter}
+            placeholder="Filtrar espacios…"
+            onChange={(event) => setFilter(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setFilter('');
+                setFiltering(false);
+              }
+            }}
+          />
+        </div>
+      )}
 
       {creating && (
         <form className="rail-form" onSubmit={submitSpace}>
@@ -108,11 +207,11 @@ export function SpaceRail({
       )}
 
       <nav className="rail-nav">
-        {spaces.map((space) => (
+        {visible.map((space) => (
           <button
             key={space.id}
             type="button"
-            className={`rail-item${space.id === spaceId ? ' is-active' : ''}`}
+            className={`rail-item${space.id === spaceId && section === 'collections' ? ' is-active' : ''}`}
             onClick={() => onSelectSpace(space.id)}
           >
             <span
@@ -129,54 +228,27 @@ export function SpaceRail({
           </button>
         ))}
 
-        {spaces.length === 0 && <p className="rail-hint">Sin espacios todavía.</p>}
-      </nav>
-
-      <div className="rail-head">
-        <h2>Vistas</h2>
-      </div>
-
-      <nav className="rail-nav">
-        <button
-          type="button"
-          className={`rail-item${section === 'collections' ? ' is-active' : ''}`}
-          onClick={() => onSection('collections')}
-        >
-          <span className="rail-icon" aria-hidden="true">
-            ▦
-          </span>
-          <span className="rail-label">Colecciones</span>
-          <span className="rail-count">{collectionCount}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`rail-item${section === 'sessions' ? ' is-active' : ''}`}
-          onClick={() => onSection('sessions')}
-        >
-          <span className="rail-icon" aria-hidden="true">
-            ◫
-          </span>
-          <span className="rail-label">Sesiones</span>
-          <span className="rail-count">{sessionCount}</span>
-        </button>
+        {visible.length === 0 && <p className="rail-hint">Sin espacios todavía.</p>}
       </nav>
 
       <div className="rail-foot">
-        <div className="rail-local">
-          <span className="dot" />
-          <span>Local · sin cuenta</span>
-        </div>
+        <button type="button" className="rail-item" onClick={onOpenSettings}>
+          <span className="rail-icon" aria-hidden="true">
+            ⚙
+          </span>
+          <span className="rail-label">Ajustes</span>
+        </button>
 
-        <div className="rail-tools">
-          <button type="button" onClick={onExport} disabled={busy}>
-            Exportar
-          </button>
-          <label className={`rail-upload${busy ? ' is-disabled' : ''}`}>
-            Importar
-            <input type="file" accept="application/json,.json" hidden onChange={pickFile} disabled={busy} />
-          </label>
-        </div>
+        <button type="button" className="rail-user" onClick={onOpenSettings}>
+          <span
+            className="avatar"
+            style={{ background: avatarColor ?? colorFor(userName) }}
+            aria-hidden="true"
+          >
+            {userName.trim().charAt(0).toUpperCase() || '?'}
+          </span>
+          <span className="rail-user-name">{userName}</span>
+        </button>
       </div>
     </aside>
   );

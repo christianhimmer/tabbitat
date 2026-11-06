@@ -8,8 +8,11 @@ import {
   createSession,
   createSpace,
   deleteCard,
+  deleteLabel,
   deleteList,
+  deleteSpace,
   ensureDefaultSpace,
+  ensureLabel,
   listLabels,
   listLists,
   listSessions,
@@ -18,17 +21,31 @@ import {
   moveCard,
   moveList,
   moveListToSpace,
+  renameLabel,
   renameList,
   searchCards,
   sessionUrls,
   setCardLabelsByNames,
+  setLabelColor,
   setListColor,
   sortListByTitle,
+  sortSpacesByName,
   updateCard,
   updateSpace,
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
-import { loadExpandedLists, loadPrefs, saveExpandedLists, savePrefs, type CollectionOrder, type TabsView } from '@/db/uiState';
+import {
+  loadExpandedLists,
+  loadPrefs,
+  loadProfile,
+  saveExpandedLists,
+  savePrefs,
+  saveProfile,
+  type CollectionOrder,
+  type Profile,
+  type ThemeMode,
+  type TabsView,
+} from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
 import type { Card, Label, Space, TabList } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
@@ -44,6 +61,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { MoveDialog } from './components/MoveDialog';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportDialog } from './components/ExportDialog';
+import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { colorFor } from './components/Favicon';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { buildExport, downloadFile } from '@/lib/exportLists';
@@ -80,6 +98,8 @@ export default function App() {
   const [order, setOrder] = useState<CollectionOrder>('custom');
   const [view, setView] = useState<TabsView>('card');
   const [colorFilter, setColorFilter] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>('auto');
+  const [openInBackground, setOpenInBackground] = useState(true);
   const [prefsReady, setPrefsReady] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
@@ -99,6 +119,9 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
+  const [profile, setProfile] = useState<Profile>({ name: 'Invitado', avatarColor: null });
   const searchRef = useRef<HTMLInputElement>(null);
 
   const currentWindowId = useCurrentWindowId();
@@ -200,13 +223,39 @@ export default function App() {
       setOrder(prefs.order);
       setView(prefs.view);
       setColorFilter(prefs.colorFilter);
+      setTheme(prefs.theme);
+      setOpenInBackground(prefs.openInBackground);
       setPrefsReady(true);
     });
   }, []);
 
   useEffect(() => {
-    if (prefsReady) void savePrefs({ order, view, colorFilter });
-  }, [order, view, colorFilter, prefsReady]);
+    if (prefsReady) void savePrefs({ order, view, colorFilter, theme, openInBackground });
+  }, [order, view, colorFilter, theme, openInBackground, prefsReady]);
+
+  useEffect(() => {
+    void loadProfile().then(setProfile);
+  }, []);
+
+  // El tema elegido manda sobre el del sistema.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  // Alt + ] / Alt + [ cambia de espacio, como en Toby.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || (event.key !== ']' && event.key !== '[')) return;
+      if (spaces.length < 2) return;
+      event.preventDefault();
+      const index = spaces.findIndex((space) => space.id === spaceId);
+      const delta = event.key === ']' ? 1 : -1;
+      const next = spaces[(index + delta + spaces.length) % spaces.length];
+      if (next) selectSpace(next.id);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [spaces, spaceId]);
 
   const searching = query.trim().length > 0;
   const lists = section === 'sessions' ? spaceSessions : spaceCollections;
@@ -248,6 +297,14 @@ export default function App() {
     [selection],
   );
 
+  const labelUsage = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const card of allCards) {
+      for (const id of card.labelIds) counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return counts;
+  }, [allCards]);
+
   // ---------------------------------------------------------------------------
   // Espacios y navegación
   // ---------------------------------------------------------------------------
@@ -278,6 +335,35 @@ export default function App() {
     await updateSpace(activeSpace.id, { name, color: spaceColor });
     setEditingSpace(false);
     setToast('Espacio actualizado');
+  };
+
+  const openSettings = (section: SettingsSection = 'profile') => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  };
+
+  const changeProfile = async (changes: Partial<Profile>) => {
+    const next = { ...profile, ...changes };
+    setProfile(next);
+    await saveProfile(next);
+  };
+
+  const removeSpace = async () => {
+    if (!activeSpace) return;
+    const ok = window.confirm(
+      `¿Eliminar "${activeSpace.name}" con todas sus colecciones y pestañas?\n\nNo se puede deshacer.`,
+    );
+    if (!ok) return;
+
+    const removed = await deleteSpace(activeSpace.id);
+    if (!removed) {
+      setToast('No puedes borrar el único espacio');
+      return;
+    }
+    const next = spaces.find((space) => space.id !== activeSpace.id) ?? null;
+    if (next) selectSpace(next.id);
+    setSettingsOpen(false);
+    setToast('Espacio eliminado');
   };
 
   const toggle = (id: string) => {
@@ -676,17 +762,19 @@ export default function App() {
         query={query}
         collectionCount={spaceCollections.length}
         sessionCount={spaceSessions.length}
-        busy={busy}
+        userName={profile.name}
+        avatarColor={profile.avatarColor}
         searchRef={searchRef}
         onSelectSpace={selectSpace}
         onCreateSpace={(name) => void addSpace(name)}
+        onSortSpaces={() => void sortSpacesByName().then(() => setToast('Espacios ordenados'))}
         onSection={(next) => {
           setSection(next);
           setQuery('');
         }}
         onQuery={setQuery}
-        onExport={() => void exportAll()}
-        onImportFile={(file) => void importFile(file)}
+        onOpenSettings={() => openSettings('profile')}
+        onOpenWorkspace={() => openSettings('workspace')}
       />
 
       <main className="canvas">
@@ -848,7 +936,7 @@ export default function App() {
                     listName={listNames.get(card.listId)}
                     selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
                     onSelect={toggleTabSelection}
-                    onOpen={(row) => void browser.tabs.create({ url: row.url })}
+                    onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
                     onDelete={(row) => void deleteCard(row.id)}
                     onEdit={setEditing}
                   />
@@ -883,7 +971,9 @@ export default function App() {
                   selectedCards={selectedCards}
                   dragging={dragActive}
                   onToggle={() => toggle(list.id)}
-                  onOpenCard={(card) => void browser.tabs.create({ url: card.url })}
+                  onOpenCard={(card) =>
+                    void browser.tabs.create({ url: card.url, active: !openInBackground })
+                  }
                   onEditCard={setEditing}
                   onSelectCard={toggleTabSelection}
                   onDeleteCard={(card) => void deleteCard(card.id)}
@@ -987,6 +1077,33 @@ export default function App() {
           onExport={selection.kind === 'collections' ? () => setExportOpen(true) : undefined}
           onDelete={() => void deleteSelection()}
           onClose={() => setSelection(null)}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          section={settingsSection}
+          onSection={setSettingsSection}
+          onClose={() => setSettingsOpen(false)}
+          profile={profile}
+          onProfile={(changes) => void changeProfile(changes)}
+          theme={theme}
+          openInBackground={openInBackground}
+          onTheme={setTheme}
+          onOpenInBackground={setOpenInBackground}
+          labels={labels}
+          labelUsage={labelUsage}
+          onCreateLabel={(name) => void ensureLabel(spaceId ?? '', name)}
+          onRenameLabel={(id, name) => void renameLabel(id, name)}
+          onColorLabel={(id, color) => void setLabelColor(id, color)}
+          onDeleteLabel={(id) => void deleteLabel(id)}
+          space={activeSpace}
+          onSpace={(changes) => {
+            if (activeSpace) void updateSpace(activeSpace.id, changes);
+          }}
+          onDeleteSpace={() => void removeSpace()}
+          onExport={() => void exportAll()}
+          onImport={(file) => void importFile(file)}
         />
       )}
 
