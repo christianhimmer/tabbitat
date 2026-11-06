@@ -1,31 +1,11 @@
-/* Poppins (SIL OFL 1.1) empaquetada: nada de CDN, la extensión es offline. */
+/* Plus Jakarta Sans — variable, subset latino, SIL OFL 1.1.
+   Un solo archivo (27 KB) cubre todos los pesos. Sin CDN: la extensión es offline. */
 @font-face {
-  font-family: 'Poppins';
+  font-family: 'Plus Jakarta Sans';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 200 800;
   font-display: swap;
-  src: url('/fonts/poppins-400.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Poppins';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url('/fonts/poppins-500.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Poppins';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('/fonts/poppins-600.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Poppins';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url('/fonts/poppins-700.woff2') format('woff2');
+  src: url('/fonts/jakarta-var.woff2') format('woff2');
 }
 
 :root {
@@ -44,7 +24,7 @@
   --shadow: 0 1px 2px rgba(28, 25, 23, 0.05), 0 6px 16px rgba(28, 25, 23, 0.05);
 
   color-scheme: light dark;
-  font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14.5px;
   line-height: 1.6;
   letter-spacing: 0.005em;

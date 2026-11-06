@@ -40,8 +40,9 @@ nada a ningún servidor: tus pestañas viven en tu navegador.
 4. **Sin telemetría.** Cero analytics, cero llamadas a dominios de terceros.
 5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`, `tabGroups`.
 
-Tipografía: **Poppins**, empaquetada con la extensión (SIL OFL 1.1, ver
-`public/fonts/OFL.txt`). Nada de CDNs: la extensión funciona sin conexión.
+Tipografía: **Plus Jakarta Sans** variable (un archivo de 27 KB, todos los
+pesos), empaquetada con la extensión (SIL OFL 1.1, ver `public/fonts/OFL.txt`).
+Nada de CDNs: la extensión funciona sin conexión.
 
 El servidor de sincronización (para espacios compartidos con familia o equipo) es
 **opcional** y se instala aparte, en tu propia infraestructura. Ver *Roadmap*.
