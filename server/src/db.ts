@@ -1,0 +1,174 @@
+/**
+ * Base de datos SQLite. Un solo archivo: el respaldo es copiarlo.
+ *
+ * Cada fila sincronizable lleva `server_seq`, un contador monotónico que el
+ * cliente usa como cursor. `updated_at`/`rev` son del cliente y sirven para el
+ * last-write-wins; `server_seq` es del servidor y sirve para "dame lo nuevo".
+ */
+
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { env } from './env.js';
+
+mkdirSync(dirname(env.dbPath), { recursive: true });
+
+export const db = new Database(env.dbPath);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+create table if not exists users (
+  id            text primary key,
+  email         text not null unique,
+  password_hash text not null,
+  name          text not null,
+  created_at    integer not null
+);
+
+create table if not exists tokens (
+  token_hash text primary key,
+  user_id    text not null references users(id) on delete cascade,
+  created_at integer not null,
+  expires_at integer not null
+);
+
+create table if not exists workspaces (
+  id         text primary key,
+  name       text not null,
+  color      text,
+  logo       text,
+  owner_id   text not null references users(id),
+  position   integer not null default 0,
+  created_at integer not null,
+  updated_at integer not null,
+  rev        text not null,
+  deleted_at integer,
+  server_seq integer not null default 0
+);
+
+create table if not exists memberships (
+  workspace_id text not null references workspaces(id) on delete cascade,
+  user_id      text not null references users(id) on delete cascade,
+  role         text not null check (role in ('owner','editor','viewer')),
+  created_at   integer not null,
+  primary key (workspace_id, user_id)
+);
+
+create table if not exists invites (
+  code_hash    text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  email        text,
+  role         text not null check (role in ('editor','viewer')),
+  created_by   text not null references users(id),
+  created_at   integer not null,
+  expires_at   integer not null,
+  accepted_by  text references users(id),
+  accepted_at  integer
+);
+
+create table if not exists spaces (
+  id           text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  name         text not null,
+  kind         text not null,
+  color        text,
+  position     integer not null default 0,
+  created_at   integer not null,
+  updated_at   integer not null,
+  rev          text not null,
+  deleted_at   integer,
+  server_seq   integer not null default 0
+);
+
+create table if not exists lists (
+  id         text primary key,
+  space_id   text not null references spaces(id) on delete cascade,
+  kind       text not null,
+  name       text not null,
+  icon       text,
+  color      text,
+  position   integer not null default 0,
+  created_at integer not null,
+  updated_at integer not null,
+  rev        text not null,
+  deleted_at integer,
+  server_seq integer not null default 0
+);
+
+create table if not exists cards (
+  id            text primary key,
+  space_id      text not null references spaces(id) on delete cascade,
+  list_id       text not null references lists(id) on delete cascade,
+  url           text not null,
+  title         text not null,
+  custom_title  text,
+  favicon_url   text,
+  note          text,
+  label_ids     text not null default '[]',
+  position      integer not null default 0,
+  created_at    integer not null,
+  updated_at    integer not null,
+  rev           text not null,
+  deleted_at    integer,
+  server_seq    integer not null default 0
+);
+
+create table if not exists labels (
+  id         text primary key,
+  space_id   text not null references spaces(id) on delete cascade,
+  owner_id   text not null references users(id) on delete cascade,
+  name       text not null,
+  color      text,
+  position   integer not null default 0,
+  created_at integer not null,
+  updated_at integer not null,
+  rev        text not null,
+  deleted_at integer,
+  server_seq integer not null default 0
+);
+
+create index if not exists idx_memberships_user on memberships(user_id);
+create index if not exists idx_spaces_workspace on spaces(workspace_id);
+create index if not exists idx_lists_space on lists(space_id);
+create index if not exists idx_cards_space on cards(space_id);
+create index if not exists idx_cards_list on cards(list_id);
+create index if not exists idx_labels_space on labels(space_id);
+create index if not exists idx_spaces_seq on spaces(server_seq);
+create index if not exists idx_lists_seq on lists(server_seq);
+create index if not exists idx_cards_seq on cards(server_seq);
+create index if not exists idx_labels_seq on labels(server_seq);
+`);
+
+/** Siguiente valor del cursor global. Se llama dentro de la transacción de escritura. */
+export function nextSeq(): number {
+  const row = db
+    .prepare(
+      `select max(server_seq) as seq from (
+         select server_seq from workspaces
+         union all select server_seq from spaces
+         union all select server_seq from lists
+         union all select server_seq from cards
+         union all select server_seq from labels
+       )`,
+    )
+    .get() as { seq: number | null };
+
+  return (row.seq ?? 0) + 1;
+}
+
+export function currentSeq(): number {
+  const row = db
+    .prepare(
+      `select max(server_seq) as seq from (
+         select server_seq from workspaces
+         union all select server_seq from spaces
+         union all select server_seq from lists
+         union all select server_seq from cards
+         union all select server_seq from labels
+       )`,
+    )
+    .get() as { seq: number | null };
+
+  return row.seq ?? 0;
+}

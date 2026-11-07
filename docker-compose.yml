@@ -1,0 +1,41 @@
+# Tabbitat — servidor de sincronización
+#
+#   cp server/.env.example server/.env   # editar correo y clave
+#   docker compose up -d
+#
+# El servidor queda en http://localhost:8787 y los datos en el volumen
+# `tabbitat-data`. Para exponerlo fuera de la red local, mirar el servicio
+# `cloudflared` (comentado) más abajo.
+
+services:
+  tabbitat-sync:
+    build: ./server
+    image: tabbitat-sync:latest
+    container_name: tabbitat-sync
+    restart: unless-stopped
+    env_file:
+      - server/.env
+    ports:
+      # Solo accesible desde el propio equipo. Para la red local, usar
+      # "192.168.0.150:8787:8787" o dejar el túnel de Cloudflare.
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - tabbitat-data:/data
+
+  # ---------------------------------------------------------------------------
+  # Opcional: túnel de Cloudflare para que entren desde cualquier lugar sin
+  # abrir puertos. Necesita un túnel creado en el panel de Cloudflare y el
+  # token en server/.env (CLOUDFLARE_TUNNEL_TOKEN).
+  #
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: tabbitat-tunnel
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+  #   depends_on:
+  #     - tabbitat-sync
+
+volumes:
+  tabbitat-data:

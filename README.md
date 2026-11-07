@@ -44,8 +44,20 @@ Tipografía: **Plus Jakarta Sans** variable (un archivo de 27 KB, todos los
 pesos), empaquetada con la extensión (SIL OFL 1.1, ver `public/fonts/OFL.txt`).
 Nada de CDNs: la extensión funciona sin conexión.
 
-El servidor de sincronización (para espacios compartidos con familia o equipo) es
-**opcional** y se instala aparte, en tu propia infraestructura. Ver *Roadmap*.
+## Servidor (opcional)
+
+Para compartir mesas de trabajo entre dispositivos o con otras personas hace
+falta un servidor propio. Está en `server/` y se levanta con Docker:
+
+```bash
+cp server/.env.example server/.env   # editar ADMIN_EMAIL y ADMIN_PASSWORD
+docker compose up -d
+curl http://localhost:8787/health
+```
+
+Un contenedor, un archivo SQLite, cuentas por invitación y las etiquetas
+privadas por persona. Detalles y cómo exponerlo sin abrir puertos
+(Cloudflare Tunnel o Tailscale) en [`server/README.md`](server/README.md).
 
 ## Instalación para desarrollo
 
@@ -146,7 +158,7 @@ ninguna absorba a la otra. Importar el mismo archivo dos veces no duplica nada.
 | 0 | Nombre, licencia, scaffold, docs ✅ |
 | 1 | Newtab, colecciones, sesiones, búsqueda, drag & drop, selección múltiple, etiquetas, export/import, migración desde Toby ✅ |
 | 2 | Importar marcadores HTML, omnibox `tb/`, panel lateral, temas manuales |
-| 3 | Servidor Docker: cuentas, espacios compartidos, invitaciones, sync |
+| 3 | Servidor Docker: cuentas, mesas compartidas, invitaciones, sync — **servidor listo**, falta el cliente en la extensión |
 | 4 | Colecciones públicas, Next/to-do, roles finos |
 
 ## Licencia

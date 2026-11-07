@@ -1,0 +1,144 @@
+/** Cuentas, sesiones e invitaciones. Sin dependencias nativas ni JWT. */
+
+import { createHash, randomBytes, scryptSync, timingSafeEqual, randomUUID } from 'node:crypto';
+import { db } from './db.js';
+import { env } from './env.js';
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  created_at: number;
+}
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 64);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const [scheme, saltHex, hashHex] = stored.split('$');
+  if (scheme !== 'scrypt' || !saltHex || !hashHex) return false;
+
+  const hash = scryptSync(password, Buffer.from(saltHex, 'hex'), 64);
+  const expected = Buffer.from(hashHex, 'hex');
+  return hash.length === expected.length && timingSafeEqual(hash, expected);
+}
+
+export function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+export function createUser(email: string, password: string, name: string): User {
+  const user: User = {
+    id: randomUUID(),
+    email: email.trim().toLowerCase(),
+    name: name.trim() || email.split('@')[0] || 'Sin nombre',
+    created_at: Date.now(),
+  };
+
+  db.prepare(
+    'insert into users (id, email, password_hash, name, created_at) values (?, ?, ?, ?, ?)',
+  ).run(user.id, user.email, hashPassword(password), user.name, user.created_at);
+
+  return user;
+}
+
+export function findUserByEmail(email: string): (User & { password_hash: string }) | null {
+  return (
+    (db
+      .prepare('select * from users where email = ?')
+      .get(email.trim().toLowerCase()) as (User & { password_hash: string }) | undefined) ?? null
+  );
+}
+
+export function countUsers(): number {
+  return (db.prepare('select count(*) as n from users').get() as { n: number }).n;
+}
+
+/** Crea una sesión y devuelve el token en claro (solo se guarda el hash). */
+export function createSession(userId: string): string {
+  const token = randomBytes(24).toString('base64url');
+  const now = Date.now();
+
+  db.prepare('insert into tokens (token_hash, user_id, created_at, expires_at) values (?, ?, ?, ?)').run(
+    sha256(token),
+    userId,
+    now,
+    now + env.tokenDays * 24 * 60 * 60 * 1000,
+  );
+
+  return token;
+}
+
+export function userFromToken(token: string): User | null {
+  const row = db
+    .prepare(
+      `select u.id, u.email, u.name, u.created_at from tokens t
+         join users u on u.id = t.user_id
+        where t.token_hash = ? and t.expires_at > ?`,
+    )
+    .get(sha256(token), Date.now()) as User | undefined;
+
+  return row ?? null;
+}
+
+export function revokeSession(token: string): void {
+  db.prepare('delete from tokens where token_hash = ?').run(sha256(token));
+}
+
+/** Invitación a una mesa: código de un solo uso. */
+export function createInvite(
+  workspaceId: string,
+  role: 'editor' | 'viewer',
+  createdBy: string,
+  email?: string,
+): { code: string; expiresAt: number } {
+  const code = randomBytes(12).toString('base64url');
+  const now = Date.now();
+  const expiresAt = now + 14 * 24 * 60 * 60 * 1000;
+
+  db.prepare(
+    `insert into invites (code_hash, workspace_id, email, role, created_by, created_at, expires_at)
+     values (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(sha256(code), workspaceId, email?.toLowerCase() ?? null, role, createdBy, now, expiresAt);
+
+  return { code, expiresAt };
+}
+
+export function findInvite(code: string) {
+  return (
+    (db
+      .prepare(
+        'select * from invites where code_hash = ? and accepted_at is null and expires_at > ?',
+      )
+      .get(sha256(code), Date.now()) as
+      | {
+          code_hash: string;
+          workspace_id: string;
+          email: string | null;
+          role: 'editor' | 'viewer';
+          created_by: string;
+          expires_at: number;
+        }
+      | undefined) ?? null
+  );
+}
+
+export function acceptInvite(code: string, userId: string): string | null {
+  const invite = findInvite(code);
+  if (!invite) return null;
+
+  db.prepare('update invites set accepted_by = ?, accepted_at = ? where code_hash = ?').run(
+    userId,
+    Date.now(),
+    invite.code_hash,
+  );
+
+  db.prepare(
+    'insert or replace into memberships (workspace_id, user_id, role, created_at) values (?, ?, ?, ?)',
+  ).run(invite.workspace_id, userId, invite.role, Date.now());
+
+  return invite.workspace_id;
+}

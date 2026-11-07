@@ -41,3 +41,5 @@ referencia/
 
 # Capturas de prueba: no van al repo (los iconos viven en public/icon)
 /*.png
+server/.env
+server/data/
