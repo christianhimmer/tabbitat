@@ -34,6 +34,7 @@ import {
   setListColor,
   sortListByTitle,
   sortSpacesByName,
+  touch,
   updateCard,
   updateSpace,
   updateWorkspace,
@@ -52,6 +53,7 @@ import {
   type TabsView,
 } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
+import { db } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
@@ -70,6 +72,10 @@ import { SettingsModal, type SettingsSection } from './components/SettingsModal'
 import { colorFor } from './components/Favicon';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { buildExport, downloadFile } from '@/lib/exportLists';
+import { loadConnections, removeConnection, upsertConnection, type Connection } from '@/sync/connections';
+import { normalizeUrl, server, type Invite, type ServerSettings } from '@/sync/client';
+import { syncConnection } from '@/sync/engine';
+import { LoginDialog, type ConnectInput } from './components/LoginDialog';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
@@ -78,6 +84,14 @@ const EMPTY_GROUPED: Record<string, Card[]> = {};
 const EMPTY_SPACES: Space[] = [];
 const EMPTY_WORKSPACES: Workspace[] = [];
 const EMPTY_LABELS: Label[] = [];
+
+/** Pide permiso solo para el dominio del servidor que el usuario eligió. */
+async function requestServerPermission(url: string): Promise<boolean> {
+  const origin = `${new URL(url).origin}/*`;
+  const already = await browser.permissions.contains({ origins: [origin] });
+  if (already) return true;
+  return browser.permissions.request({ origins: [origin] });
+}
 
 /** "Ventana · 31 oct, 12:54" */
 function sessionName(date = new Date()): string {
@@ -126,6 +140,11 @@ export default function App() {
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
+  const [invites, setInvites] = useState<Invite[]>([]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
   const [profile, setProfile] = useState<Profile>({
     name: 'Invitado',
@@ -273,6 +292,15 @@ export default function App() {
   const lists = spaceCollections;
   const activeSpace = spaces.find((space) => space.id === spaceId) ?? null;
   const currentWorkspace = workspaces.find((item) => item.id === workspaceId) ?? null;
+
+  const connection = connections[0] ?? null;
+  const connectedWorkspaces = useMemo(
+    () =>
+      workspaces
+        .filter((item) => item.connectionId === connection?.id && item.deletedAt === null)
+        .map((item) => ({ id: item.id, name: item.name })),
+    [workspaces, connection?.id],
+  );
   const totalTabs = useMemo(
     () => Object.values(grouped).reduce((total, cards) => total + cards.length, 0),
     [grouped],
@@ -799,6 +827,160 @@ export default function App() {
     }
   };
 
+
+  // ---------------------------------------------------------------------------
+  // Sincronización con el servidor
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    void loadConnections().then(setConnections);
+  }, []);
+
+  const refreshServer = async (target: Connection) => {
+    try {
+      const [info, list] = await Promise.all([
+        server.settings(target.serverUrl, target.token),
+        connectedWorkspaces.length > 0
+          ? server
+              .invites(target.serverUrl, target.token, connectedWorkspaces[0]!.id)
+              .then((result) => result.invites)
+              .catch(() => [] as Invite[])
+          : Promise.resolve([] as Invite[]),
+      ]);
+      setServerSettings(info);
+      setInvites(list);
+    } catch {
+      setServerSettings(null);
+    }
+  };
+
+  useEffect(() => {
+    if (connection) void refreshServer(connection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connection?.token]);
+
+  const runSync = async (target: Connection) => {
+    setSyncing(true);
+    try {
+      const outcome = await syncConnection(target);
+      const next: Connection = { ...target, cursor: outcome.cursor, lastSyncAt: Date.now() };
+      await upsertConnection(next);
+      setConnections(await loadConnections());
+      setToast(
+        `Sincronizado · ${outcome.pulled} recibidas · ${outcome.pushed} enviadas${
+          outcome.rejected > 0 ? ` · ${outcome.rejected} rechazadas` : ''
+        }`,
+      );
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'No se pudo sincronizar');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const connect = async (input: ConnectInput) => {
+    const url = normalizeUrl(input.serverUrl);
+
+    const granted = await requestServerPermission(url);
+    if (!granted) throw new Error('Necesito permiso para hablar con ese servidor');
+
+    const info = await server.info(url);
+    const auth = input.register
+      ? await server.register(url, {
+          email: input.email.trim(),
+          password: input.password,
+          invite: input.invite,
+        })
+      : await server.login(url, input.email.trim(), input.password);
+
+    const settings = await server.settings(url, auth.token).catch(() => null);
+
+    const created: Connection = {
+      id: crypto.randomUUID(),
+      serverUrl: url,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: settings?.isAdmin ?? false,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    await upsertConnection(created);
+    setConnections(await loadConnections());
+    setLoginOpen(false);
+    setToast(`Conectado a ${info.name}`);
+    await runSync(created);
+
+    // Salta a la primera mesa que trajo el servidor.
+    const pulled = (await listWorkspaces()).filter((item) => item.connectionId === created.id);
+    if (pulled[0]) selectWorkspace(pulled[0].id);
+  };
+
+  const disconnect = async () => {
+    if (!connection) return;
+    const ok = window.confirm(
+      'Se quitará la conexión. Tus mesas se quedan como copias locales, pero dejarán de sincronizarse.',
+    );
+    if (!ok) return;
+
+    for (const item of workspaces.filter((w) => w.connectionId === connection.id)) {
+      await db.workspaces.update(item.id, { connectionId: null, ...touch() });
+    }
+    await removeConnection(connection.id);
+    setConnections(await loadConnections());
+    setServerSettings(null);
+    setInvites([]);
+    setToast('Desconectado');
+  };
+
+  const toggleRegistration = async (open: boolean) => {
+    if (!connection) return;
+    const result = await server.setRegistrationOpen(connection.serverUrl, connection.token, open);
+    setServerSettings((current) => (current ? { ...current, registrationOpen: result.registrationOpen } : current));
+    setToast(result.registrationOpen ? 'Registro abierto' : 'Registro cerrado');
+  };
+
+  const loadInvites = useCallback(
+    async (targetWorkspaceId: string) => {
+      if (!connection) return;
+      const result = await server
+        .invites(connection.serverUrl, connection.token, targetWorkspaceId)
+        .catch(() => ({ invites: [] as Invite[] }));
+      setInvites(result.invites);
+    },
+    [connection?.serverUrl, connection?.token],
+  );
+
+  const createInvite = async (targetWorkspaceId: string, role: 'editor' | 'viewer') => {
+    if (!connection) return;
+    const result = await server.createInvite(connection.serverUrl, connection.token, targetWorkspaceId, role);
+    const link = `${connection.serverUrl}/join/${result.code}`;
+    await navigator.clipboard.writeText(link).catch(() => undefined);
+    setToast('Invitación creada · enlace copiado');
+    await loadInvites(targetWorkspaceId);
+  };
+
+  const revokeInvite = async (code: string) => {
+    if (!connection) return;
+    await server.revokeInvite(connection.serverUrl, connection.token, code);
+    if (connectedWorkspaces[0]) await loadInvites(connectedWorkspaces[0].id);
+    setToast('Invitación revocada');
+  };
+
+  // Sincroniza al volver a la pestaña, para no depender de un botón.
+  useEffect(() => {
+    if (!connection) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void runSync(connection);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connection?.cursor]);
+
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
@@ -1140,6 +1322,33 @@ export default function App() {
           onDeleteWorkspace={() => void removeWorkspace()}
           onExport={() => void exportAll()}
           onImport={(file) => void importFile(file)}
+          serverProps={{
+            connection,
+            workspaces: connectedWorkspaces,
+            settings: serverSettings,
+            invites,
+            syncing,
+            onConnect: () => {
+              setSettingsOpen(false);
+              setLoginOpen(true);
+            },
+            onSync: () => {
+              if (connection) void runSync(connection);
+            },
+            onDisconnect: () => void disconnect(),
+            onToggleRegistration: (open) => void toggleRegistration(open),
+            onLoadInvites: (id) => void loadInvites(id),
+            onCreateInvite: (id, role) => void createInvite(id, role),
+            onRevokeInvite: (code) => void revokeInvite(code),
+          }}
+        />
+      )}
+
+      {loginOpen && (
+        <LoginDialog
+          initialUrl={connection?.serverUrl ?? ''}
+          onClose={() => setLoginOpen(false)}
+          onConnect={connect}
         />
       )}
 

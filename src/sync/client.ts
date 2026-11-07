@@ -1,0 +1,160 @@
+/**
+ * Cliente HTTP del servidor de sincronización.
+ *
+ * Sin dependencias: `fetch` y nada más. Todas las llamadas llevan el token en
+ * `Authorization`, salvo las públicas (`/health`, `/server`, info de invitación).
+ */
+
+export interface ServerInfo {
+  name: string;
+  version: string;
+  registration: 'open' | 'invite';
+}
+
+export interface ServerUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface LoginResult {
+  token: string;
+  user: ServerUser;
+}
+
+export interface ServerSettings {
+  serverName: string;
+  registrationOpen: boolean;
+  isAdmin: boolean;
+  publicUrl: string;
+}
+
+export interface Invite {
+  code: string | null;
+  email: string | null;
+  role: string;
+  expiresAt: number;
+  link: string | null;
+}
+
+export interface ServerChange {
+  entity: 'workspace' | 'space' | 'list' | 'card' | 'label';
+  data: Record<string, unknown>;
+}
+
+export interface PullResult {
+  cursor: number;
+  changes: ServerChange[];
+}
+
+export interface PushResult {
+  cursor: number;
+  applied: number;
+  rejected: number;
+}
+
+/** Quita la barra final y valida el esquema. */
+export function normalizeUrl(input: string): string {
+  const trimmed = input.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/[^/\s]+/i.test(trimmed)) {
+    throw new Error('La dirección debe empezar por http:// o https://');
+  }
+  return trimmed;
+}
+
+export class ServerError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(
+  url: string,
+  path: string,
+  init: RequestInit = {},
+  token?: string,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (token) headers.authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${url}${path}`, { ...init, headers });
+  } catch {
+    throw new ServerError(`No se pudo conectar con ${url}`, 0);
+  }
+
+  const text = await response.text();
+  const body = text ? (JSON.parse(text) as unknown) : null;
+
+  if (!response.ok) {
+    const message =
+      typeof body === 'object' && body !== null && typeof (body as { error?: string }).error === 'string'
+        ? (body as { error: string }).error
+        : `Error ${response.status}`;
+    throw new ServerError(message, response.status);
+  }
+
+  return body as T;
+}
+
+export const server = {
+  info: (url: string) => request<ServerInfo>(url, '/server'),
+
+  login: (url: string, email: string, password: string) =>
+    request<LoginResult>(url, '/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  register: (
+    url: string,
+    input: { email: string; password: string; name?: string; invite?: string },
+  ) =>
+    request<LoginResult>(url, '/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  me: (url: string, token: string) =>
+    request<{ user: ServerUser; workspaces: Array<Record<string, unknown>> }>(url, '/auth/me', {}, token),
+
+  settings: (url: string, token: string) => request<ServerSettings>(url, '/settings', {}, token),
+
+  setRegistrationOpen: (url: string, token: string, open: boolean) =>
+    request<{ registrationOpen: boolean }>(
+      url,
+      '/settings',
+      { method: 'PATCH', body: JSON.stringify({ registrationOpen: open }) },
+      token,
+    ),
+
+  invites: (url: string, token: string, workspaceId: string) =>
+    request<{ invites: Invite[] }>(url, `/workspaces/${workspaceId}/invites`, {}, token),
+
+  createInvite: (url: string, token: string, workspaceId: string, role: 'editor' | 'viewer', email?: string) =>
+    request<{ code: string; role: string; expiresAt: number }>(
+      url,
+      `/workspaces/${workspaceId}/invites`,
+      { method: 'POST', body: JSON.stringify({ role, email }) },
+      token,
+    ),
+
+  revokeInvite: (url: string, token: string, code: string) =>
+    request<{ ok: true }>(url, `/invites/${code}`, { method: 'DELETE' }, token),
+
+  pull: (url: string, token: string, cursor: number) =>
+    request<PullResult>(url, `/sync/pull?cursor=${cursor}`, {}, token),
+
+  push: (url: string, token: string, changes: ServerChange[]) =>
+    request<PushResult>(url, '/sync/push', {
+      method: 'POST',
+      body: JSON.stringify({ changes }),
+    }, token),
+};

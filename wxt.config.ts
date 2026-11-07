@@ -19,6 +19,10 @@ export default defineConfig({
     // Se piden más adelante, solo si el usuario activa esas funciones.
     optional_permissions: ['history'],
 
+    // Solo se piden al conectar un servidor de sincronización propio: el
+    // usuario elige la URL y Chrome autoriza ese dominio y ninguno más.
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
+
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

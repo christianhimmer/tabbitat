@@ -17,12 +17,12 @@ const DEFAULT_SPACE_NAME = 'Personal';
 /** Campos base de una entidad nueva. */
 export function base() {
   const now = Date.now();
-  return { id: newId(), createdAt: now, updatedAt: now, rev: newId(), deletedAt: null };
+  return { id: newId(), createdAt: now, updatedAt: now, rev: newId(), deletedAt: null, dirty: true };
 }
 
 /** Marca de escritura para una entidad existente. */
-export function touch(): { updatedAt: number; rev: string } {
-  return { updatedAt: Date.now(), rev: newId() };
+export function touch(): { updatedAt: number; rev: string; dirty: boolean } {
+  return { updatedAt: Date.now(), rev: newId(), dirty: true };
 }
 
 function maxPosition(rows: ReadonlyArray<{ position: number }>): number {

@@ -18,6 +18,11 @@ export interface Syncable {
   rev: string;
   /** Tombstone: null = viva, número = borrada en ese instante. */
   deletedAt: number | null;
+  /**
+   * Hay cambios locales sin subir. Lo pone `touch()` y lo limpia el sync.
+   * No se indexa ni viaja al servidor.
+   */
+  dirty?: boolean;
 }
 
 /**
@@ -25,6 +30,8 @@ export interface Syncable {
  * con otras personas (familia, equipo) cuando exista el servidor.
  */
 export interface Workspace extends Syncable {
+  /** Conexión de la que vino, o null si es solo local. */
+  connectionId?: string | null;
   name: string;
   /** Color del logo; si es null se deriva del nombre. */
   color?: string | null;
@@ -91,6 +98,7 @@ export interface Label extends Syncable {
   name: string;
   color: string | null;
   position: number;
+  createdAt: number;
 }
 
 /** Título visible de una tarjeta. */

@@ -5,9 +5,11 @@ import type { Label, Workspace } from '@/db/types';
 import type { ThemeMode } from '@/db/uiState';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { colorFor } from './Favicon';
+import { ServerSection } from './ServerSection';
 
 export type SettingsSection =
   | 'profile'
+  | 'server'
   | 'preferences'
   | 'tags'
   | 'workspace'
@@ -41,6 +43,9 @@ interface Props {
 
   onExport: () => void;
   onImport: (file: File) => void;
+
+  /** Todo lo que necesita la sección Servidor. */
+  serverProps: React.ComponentProps<typeof ServerSection>;
 }
 
 const NAV: Array<{ group: string; items: Array<{ id: SettingsSection; label: string }> }> = [
@@ -48,6 +53,7 @@ const NAV: Array<{ group: string; items: Array<{ id: SettingsSection; label: str
     group: 'Cuenta',
     items: [
       { id: 'profile', label: 'Perfil' },
+      { id: 'server', label: 'Servidor' },
       { id: 'preferences', label: 'Preferencias' },
       { id: 'tags', label: 'Etiquetas' },
     ],
@@ -109,6 +115,7 @@ export function SettingsModal(props: Props) {
 
           <div className="settings-content">
             {section === 'profile' && <ProfileSection {...props} />}
+            {section === 'server' && <ServerSection {...props.serverProps} />}
             {section === 'preferences' && <PreferencesSection {...props} />}
             {section === 'tags' && <TagsSection {...props} />}
             {section === 'workspace' && <WorkspaceSection {...props} />}
@@ -124,6 +131,7 @@ export function SettingsModal(props: Props) {
 
 const TITLES: Record<SettingsSection, string> = {
   profile: 'Perfil',
+  server: 'Servidor',
   preferences: 'Preferencias',
   tags: 'Etiquetas',
   workspace: 'Mesa de trabajo',
