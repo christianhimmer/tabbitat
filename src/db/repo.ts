@@ -500,6 +500,10 @@ export interface CardInput {
   url: string;
   title?: string;
   favIconUrl?: string | null;
+  /** Nota inicial (Markdown), para importaciones. */
+  note?: string | null;
+  /** Etiquetas ya resueltas a id, para importaciones. */
+  labelIds?: string[];
 }
 
 export interface AddCardsOptions {
@@ -546,8 +550,8 @@ export async function addCards(
       title: input.title?.trim() || input.url,
       customTitle: null,
       favIconUrl: input.favIconUrl ?? null,
-      note: null,
-      labelIds: [],
+      note: input.note ?? null,
+      labelIds: input.labelIds ?? [],
       position,
     });
   }

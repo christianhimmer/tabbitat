@@ -824,9 +824,9 @@ export default function App() {
       if (looksLikeBookmarks(text)) {
         const imported = await importBookmarks(spaceId, text);
         setToast(
-          `Marcadores: ${imported.cards} pestañas en ${imported.lists} colecciones${
-            imported.skipped > 0 ? ` · ${imported.skipped} repetidas` : ''
-          }`,
+          `Importado: ${imported.cards} pestañas · ${imported.lists} colecciones${
+            imported.tags > 0 ? ` · ${imported.tags} etiquetas` : ''
+          }${imported.skipped > 0 ? ` · ${imported.skipped} repetidas` : ''}`,
         );
         return;
       }

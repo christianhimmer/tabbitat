@@ -6,12 +6,15 @@
  */
 
 import { parseBookmarksHtml } from './bookmarks';
-import { addCards, createList } from './repo';
+import { addCards, createList, ensureLabel } from './repo';
+import { nameKey } from '@/lib/names';
 
 export interface BookmarkImportResult {
   lists: number;
   cards: number;
   skipped: number;
+  /** Etiquetas distintas que se crearon o reutilizaron. */
+  tags: number;
 }
 
 export async function importBookmarks(
@@ -19,6 +22,21 @@ export async function importBookmarks(
   html: string,
 ): Promise<BookmarkImportResult> {
   const groups = parseBookmarksHtml(html);
+
+  // Todas las etiquetas del archivo se crean antes de insertar tarjetas, para
+  // no repetir la búsqueda por nombre en cada una de las mil tarjetas.
+  const labelIds = new Map<string, string>();
+  for (const group of groups) {
+    for (const item of group.items) {
+      for (const tag of item.tags) {
+        const key = nameKey(tag);
+        if (labelIds.has(key)) continue;
+        const label = await ensureLabel(spaceId, tag);
+        if (label) labelIds.set(key, label.id);
+      }
+    }
+  }
+
   let lists = 0;
   let cards = 0;
   let skipped = 0;
@@ -27,7 +45,14 @@ export async function importBookmarks(
     const list = await createList(spaceId, group.name);
     const result = await addCards(
       list.id,
-      group.items.map((item) => ({ url: item.url, title: item.title })),
+      group.items.map((item) => ({
+        url: item.url,
+        title: item.title,
+        note: item.note,
+        labelIds: item.tags
+          .map((tag) => labelIds.get(nameKey(tag)))
+          .filter((id): id is string => typeof id === 'string'),
+      })),
     );
 
     lists += 1;
@@ -35,5 +60,5 @@ export async function importBookmarks(
     skipped += result.skipped;
   }
 
-  return { lists, cards, skipped };
+  return { lists, cards, skipped, tags: labelIds.size };
 }

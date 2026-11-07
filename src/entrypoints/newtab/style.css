@@ -646,7 +646,7 @@ button:disabled {
   margin-left: auto;
 }
 
-.submenu {
+.menu .submenu {
   display: none;
   position: absolute;
   top: -6px;
@@ -655,7 +655,7 @@ button:disabled {
   min-width: 170px;
 }
 
-.menu-sub:hover .submenu {
+.menu .menu-sub:hover .submenu {
   display: flex;
 }
 
