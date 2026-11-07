@@ -78,6 +78,43 @@ export async function createWorkspace(name: string): Promise<Workspace> {
   return workspace;
 }
 
+/**
+ * Guarda una mesa que ya existe en el servidor, con su mismo id.
+ * No se marca `dirty`: no hay nada que subir, viene de allí.
+ */
+export async function createWorkspaceFromServer(
+  id: string,
+  name: string,
+  connectionId: string,
+): Promise<Workspace> {
+  const all = alive(await db.workspaces.toArray());
+  const workspace: Workspace = {
+    ...base(),
+    id,
+    connectionId,
+    name,
+    color: null,
+    logo: null,
+    position: maxPosition(all) + POSITION_STEP,
+    dirty: false,
+  };
+  await db.workspaces.put(workspace);
+  return workspace;
+}
+
+/** Elimina las mesas que solo existen en este navegador. Devuelve cuántas. */
+export async function deleteLocalWorkspaces(): Promise<number> {
+  const local = alive(await db.workspaces.toArray()).filter((row) => !row.connectionId);
+  let removed = 0;
+
+  for (const workspace of local) {
+    // `deleteWorkspace` protege la última; si es la única, se salta.
+    if (await deleteWorkspace(workspace.id)) removed += 1;
+  }
+
+  return removed;
+}
+
 export async function updateWorkspace(
   id: string,
   changes: { name?: string; color?: string | null; logo?: string | null },

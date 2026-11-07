@@ -127,6 +127,14 @@ export const server = {
 
   settings: (url: string, token: string) => request<ServerSettings>(url, '/settings', {}, token),
 
+  createWorkspace: (url: string, token: string, name: string) =>
+    request<{ id: string; name: string }>(
+      url,
+      '/workspaces',
+      { method: 'POST', body: JSON.stringify({ name }) },
+      token,
+    ),
+
   setRegistrationOpen: (url: string, token: string, open: boolean) =>
     request<{ registrationOpen: boolean }>(
       url,

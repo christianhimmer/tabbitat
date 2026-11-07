@@ -7,10 +7,11 @@ import {
   createList,
   createSession,
   createSpace,
-  createWorkspace,
+  createWorkspaceFromServer,
   deleteCard,
   deleteLabel,
   deleteList,
+  deleteLocalWorkspaces,
   deleteSpace,
   deleteWorkspace,
   ensureDefaultSpace,
@@ -392,10 +393,61 @@ export default function App() {
     setToast('Espacio actualizado');
   };
 
+  /**
+   * Crear una mesa siempre pasa por el servidor: si se creara solo en local,
+   * no aparecería en los demás navegadores (que es justo lo contrario de lo
+   * que buscamos).
+   */
   const addWorkspace = async (name: string) => {
-    const workspace = await createWorkspace(name);
-    selectWorkspace(workspace.id);
-    setToast(`Mesa "${workspace.name}" creada`);
+    if (!connection) {
+      setToast('Conecta un servidor para crear mesas');
+      return;
+    }
+
+    try {
+      const created = await server.createWorkspace(connection.serverUrl, connection.token, name);
+      await createWorkspaceFromServer(created.id, created.name, connection.id);
+      selectWorkspace(created.id);
+      await runSync(connection);
+      setToast(`Mesa "${created.name}" creada en el servidor`);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'No se pudo crear la mesa');
+    }
+  };
+
+  /**
+   * Si el servidor no tiene ninguna mesa, se crea una. Sin esto el usuario
+   * puede quedarse sin nada que mostrar y sin forma de crear desde la app.
+   */
+  const ensureServerWorkspace = async (target: Connection) => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const existing = await listWorkspaces();
+      if (existing.some((item) => item.connectionId === target.id && item.deletedAt === null)) return;
+
+      const created = await server.createWorkspace(target.serverUrl, target.token, 'Mi mesa de trabajo');
+      await createWorkspaceFromServer(created.id, created.name, target.id);
+      selectWorkspace(created.id);
+      await runSync(target);
+    } catch {
+      // Si falla, el usuario puede crearla a mano.
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  /** Borra las mesas que solo viven en este navegador. */
+  const removeLocalWorkspaces = async () => {
+    const ok = window.confirm(
+      'Se eliminarán las mesas que solo existen en este navegador (no las del servidor). ¿Seguir?',
+    );
+    if (!ok) return;
+
+    const removed = await deleteLocalWorkspaces();
+    const remaining = await listWorkspaces();
+    if (remaining[0]) selectWorkspace(remaining[0].id);
+    setToast(removed > 0 ? `${removed} mesa(s) locales eliminadas` : 'No había mesas locales');
   };
 
   const openSettings = (section: SettingsSection = 'profile') => {
@@ -994,6 +1046,13 @@ export default function App() {
     setToast('Invitación revocada');
   };
 
+  // Si el servidor se quedó sin mesas, se crea una sola vez.
+  useEffect(() => {
+    if (!connection || !connectionsReady) return;
+    if (connectedWorkspaces.length === 0) void ensureServerWorkspace(connection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connectedWorkspaces.length, connectionsReady]);
+
   // Sincroniza al volver a la pestaña, para no depender de un botón.
   useEffect(() => {
     if (!connection) return;
@@ -1388,6 +1447,8 @@ export default function App() {
             onLoadInvites: (id) => void loadInvites(id),
             onCreateInvite: (id, role) => void createInvite(id, role),
             onRevokeInvite: (code) => void revokeInvite(code),
+            localWorkspaces: workspaces.filter((item) => !item.connectionId && item.deletedAt === null).length,
+            onRemoveLocalWorkspaces: () => void removeLocalWorkspaces(),
           }}
         />
       )}

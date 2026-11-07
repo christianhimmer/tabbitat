@@ -20,6 +20,9 @@ interface Props {
   onLoadInvites: (workspaceId: string) => void;
   onCreateInvite: (workspaceId: string, role: 'editor' | 'viewer') => void;
   onRevokeInvite: (code: string) => void;
+  /** Mesas que solo existen en este navegador. */
+  localWorkspaces: number;
+  onRemoveLocalWorkspaces: () => void;
 }
 
 /** Ajustes → Servidor: conexión, estado y (si eres admin) invitaciones. */
@@ -36,6 +39,8 @@ export function ServerSection({
   onLoadInvites,
   onCreateInvite,
   onRevokeInvite,
+  localWorkspaces,
+  onRemoveLocalWorkspaces,
 }: Props) {
   const [workspaceId, setWorkspaceId] = useState('');
 
@@ -106,6 +111,21 @@ export function ServerSection({
           {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
         </button>
       </div>
+
+      {localWorkspaces > 0 && (
+        <>
+          <h3 className="settings-sub">Mesas locales</h3>
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <strong>{localWorkspaces} mesa(s) solo en este navegador</strong>
+              <span>No están en el servidor, así que no se ven en otros navegadores.</span>
+            </div>
+            <button type="button" className="button is-danger" onClick={onRemoveLocalWorkspaces}>
+              Eliminarlas
+            </button>
+          </div>
+        </>
+      )}
 
       {settings?.isAdmin && (
         <>
