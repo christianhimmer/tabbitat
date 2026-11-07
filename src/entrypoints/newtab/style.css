@@ -1754,6 +1754,12 @@ button:disabled {
   min-width: 0;
 }
 
+/* La ✕ siempre pegada a la esquina derecha, no detrás del texto. */
+.modal-head > .ghost-icon {
+  margin-left: auto;
+  flex: none;
+}
+
 .modal-heading h2 {
   margin: 0;
   font-size: 14.5px;
@@ -2570,4 +2576,16 @@ button:disabled {
 
 .link-button.is-centered:hover {
   color: var(--danger);
+}
+
+.onboarding-link {
+  display: block;
+  margin-top: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.onboarding-link:hover {
+  text-decoration: underline;
 }

@@ -70,7 +70,7 @@ export function LoginDialog({ initialUrl = '', onClose, onConnect }: Props) {
               <input
                 autoFocus
                 value={serverUrl}
-                placeholder="https://rojelio.tailb4c596.ts.net"
+                placeholder="https://tuservidor.com"
                 onChange={(event) => setServerUrl(event.target.value)}
                 autoComplete="url"
               />
@@ -111,10 +111,11 @@ export function LoginDialog({ initialUrl = '', onClose, onConnect }: Props) {
 
             {error && <p className="form-error">{error}</p>}
 
-            <p className="field-hint">
-              La primera cuenta de un servidor nuevo queda como administradora. Después, el registro
-              solo funciona con invitación.
-            </p>
+            {register && (
+              <p className="field-hint">
+                Si es la primera cuenta de ese servidor, quedas como administrador.
+              </p>
+            )}
           </div>
 
           <footer className="modal-foot">

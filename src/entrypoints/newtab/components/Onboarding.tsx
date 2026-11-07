@@ -43,8 +43,15 @@ export function Onboarding({ onConnect, onReset, busy, error }: Props) {
         </ol>
 
         <p className="onboarding-foot">
-          ¿No tienes servidor? Se instala con Docker en dos comandos. Las instrucciones están en el
-          repositorio.
+          ¿No tienes servidor? Se instala con Docker en dos comandos.
+          <a
+            className="onboarding-link"
+            href="https://github.com/christianhimmer/tabbitat"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Toda la documentación está en el repositorio
+          </a>
         </p>
 
         <button type="button" className="link-button is-centered" onClick={onReset}>

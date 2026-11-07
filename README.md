@@ -57,6 +57,9 @@ docker compose up -d
 curl http://localhost:8787/health
 ```
 
+En la extensión: al abrirla pide la dirección del servidor (`https://tuservidor.com`
+o la IP de tu máquina), el correo y la contraseña.
+
 Un contenedor, un archivo SQLite, cuentas por invitación y las etiquetas
 privadas por persona. Detalles y cómo exponerlo sin abrir puertos
 (Cloudflare Tunnel o Tailscale) en [`server/README.md`](server/README.md).
