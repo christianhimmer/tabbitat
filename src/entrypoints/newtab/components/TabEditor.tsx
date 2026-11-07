@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cardTitle, type Card, type Label } from '@/db/types';
 import { hostOf } from '@/lib/url';
+import { renderMarkdown } from '@/lib/markdown';
 import { Favicon } from './Favicon';
 
 interface Props {
@@ -107,11 +108,21 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
             <span>Descripción</span>
             <textarea
               value={note}
-              rows={3}
-              placeholder="Por qué la guardaste, qué falta hacer…"
+              rows={4}
+              placeholder="Puedes usar **negrita**, `código`, listas con - y enlaces."
               onChange={(event) => setNote(event.target.value)}
             />
           </label>
+
+          {note.trim() && (
+            <div className="field">
+              <span>Vista previa</span>
+              <div
+                className="note-preview"
+                dangerouslySetInnerHTML={{ __html: renderMarkdown(note) }}
+              />
+            </div>
+          )}
 
           <div className="field">
             <span>Etiquetas</span>

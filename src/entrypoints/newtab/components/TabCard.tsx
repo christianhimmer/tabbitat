@@ -1,5 +1,6 @@
 import { cardTitle, type Card } from '@/db/types';
 import { hostOf } from '@/lib/url';
+import { renderMarkdown } from '@/lib/markdown';
 import type { DragEvent } from 'react';
 import { PencilIcon } from './icons';
 import { Favicon } from './Favicon';
@@ -84,7 +85,14 @@ export function TabCard({
       </div>
 
       <div className="tab-card-foot">
-        <span className={`tab-card-sub${card.note ? ' is-note' : ''}`}>{foot}</span>
+        {card.note ? (
+          <span
+            className="tab-card-sub is-note is-markdown"
+            dangerouslySetInnerHTML={{ __html: renderMarkdown(card.note) }}
+          />
+        ) : (
+          <span className="tab-card-sub">{foot}</span>
+        )}
         {listName && <span className="tab-card-list">{listName}</span>}
       </div>
 

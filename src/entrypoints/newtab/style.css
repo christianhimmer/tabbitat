@@ -2400,3 +2400,65 @@ button:disabled {
 .settings-content {
   padding-bottom: 28px;
 }
+
+/* --------------------------------------------------- Notas en Markdown -- */
+
+.tab-card-sub.is-markdown {
+  line-height: 1.5;
+}
+
+.tab-card-sub.is-markdown strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tab-card-sub.is-markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--panel-3);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95em;
+}
+
+.tab-card-sub.is-markdown a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.tab-card-sub.is-markdown ul {
+  margin: 2px 0;
+  padding-left: 14px;
+}
+
+.note-preview {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg);
+  font-size: 13px;
+  line-height: 1.55;
+  max-height: 200px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+.note-preview strong {
+  color: var(--text);
+}
+
+.note-preview code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel-3);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+}
+
+.note-preview a {
+  color: var(--accent);
+}
+
+.note-preview ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
