@@ -23,19 +23,22 @@ services:
       - tabbitat-data:/data
 
   # ---------------------------------------------------------------------------
-  # Opcional: túnel de Cloudflare para que entren desde cualquier lugar sin
-  # abrir puertos. Necesita un túnel creado en el panel de Cloudflare y el
-  # token en server/.env (CLOUDFLARE_TUNNEL_TOKEN).
+  # Túnel de Cloudflare: publica el servidor en
+  # https://tabbitat.christianhimmer.com sin abrir puertos.
   #
-  # cloudflared:
-  #   image: cloudflare/cloudflared:latest
-  #   container_name: tabbitat-tunnel
-  #   restart: unless-stopped
-  #   command: tunnel --no-autoupdate run
-  #   environment:
-  #     - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
-  #   depends_on:
-  #     - tabbitat-sync
+  # El token del túnel NO va en git: vive en el `.env` de la raíz (ignorado) como
+  # CLOUDFLARE_TUNNEL_TOKEN. El túnel y su hostname se administran desde el panel
+  # de Cloudflare (Zero Trust → Tunnels), con origen http://tabbitat-sync:8787.
+  #
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: tabbitat-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - tabbitat-sync
 
 volumes:
   tabbitat-data:

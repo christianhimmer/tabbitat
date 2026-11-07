@@ -35,10 +35,16 @@ El puerto está atado a `127.0.0.1` a propósito: no queda abierto a internet.
 
 ### Opción A — Cloudflare Tunnel (fácil, sin abrir puertos)
 
-1. En el panel de Cloudflare: **Zero Trust → Tunnels → Create**.
-2. Apunta el túnel a `http://tabbitat-sync:8787`.
-3. Copia el token y descomenta el servicio `cloudflared` del `docker-compose.yml`
-   poniendo `CLOUDFLARE_TUNNEL_TOKEN` en `server/.env`.
+1. En el panel de Cloudflare: **Zero Trust → Networks → Tunnels → Create**.
+2. En el túnel, agrega un *public hostname* (por ejemplo `tabbitat.tudominio.com`)
+   con servicio `http://tabbitat-sync:8787`.
+3. Copia el token del túnel y guárdalo en el **`.env` de la raíz** del proyecto
+   (ignorado por git), no en `server/.env`:
+   ```bash
+   echo 'CLOUDFLARE_TUNNEL_TOKEN=...' >> .env && chmod 600 .env
+   ```
+4. Levanta todo: `docker compose up -d` (el servicio `cloudflared` ya viene en
+   el compose).
 
 Te queda una URL `https://algo.tudominio.com` con HTTPS válido. Cloudflare
 termina el TLS, así que ve el tráfico (no las contraseñas de tus cuentas, que
