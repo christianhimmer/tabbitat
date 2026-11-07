@@ -27,6 +27,15 @@ app.use('*', cors({ origin: '*', allowHeaders: ['Authorization', 'Content-Type']
 
 app.get('/health', (c) => c.json({ ok: true, service: 'tabbitat-sync', version: VERSION }));
 
+/** Identidad pública del servidor: la extensión la usa al conectar. */
+app.get('/server', (c) =>
+  c.json({
+    name: env.serverName,
+    version: VERSION,
+    registration: env.allowRegistration ? 'open' : 'invite',
+  }),
+);
+
 const auth = async (
   c: { req: { header: (name: string) => string | undefined }; json: (body: unknown, status: number) => Response; set: (key: string, value: unknown) => void },
   next: () => Promise<void>,
@@ -161,6 +170,85 @@ app.post('/workspaces/:id/invites', auth, async (c) => {
   const { code, expiresAt } = createInvite(workspaceId, role, user.id, body.email);
 
   return c.json({ code, role, expiresAt }, 201);
+});
+
+/**
+ * Info pública de una invitación. No expone correos ni datos de la mesa:
+ * solo el nombre, el rol y hasta cuándo vale, para que la extensión pueda
+ * mostrar "te invitaron a la mesa X" antes de crear la cuenta.
+ */
+app.get('/invites/:code', (c) => {
+  const invite = findInvite(c.req.param('code'));
+  if (!invite) return c.json({ valid: false, error: 'Invitación vencida o ya usada' }, 404);
+
+  const workspace = db
+    .prepare('select name from workspaces where id = ?')
+    .get(invite.workspace_id) as { name: string } | undefined;
+
+  return c.json({
+    valid: true,
+    server: env.serverName,
+    workspace: workspace?.name ?? 'Mesa de trabajo',
+    role: invite.role,
+    expiresAt: invite.expires_at,
+  });
+});
+
+/** Página para abrir desde el enlace que se manda por correo. */
+app.get('/join/:code', (c) => {
+  const code = c.req.param('code');
+  const invite = findInvite(code);
+
+  const title = invite ? 'Te invitaron a una mesa de trabajo' : 'Invitación no válida';
+  const workspace = invite
+    ? (db.prepare('select name from workspaces where id = ?').get(invite.workspace_id) as
+        | { name: string }
+        | undefined)?.name ?? 'Mesa de trabajo'
+    : '';
+  const role = invite?.role === 'viewer' ? 'solo lectura' : 'puede editar';
+
+  return c.html(`<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · ${env.serverName}</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#1c1c1e; color:#dbdbdb;
+         font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding:24px; }
+  .card { width:min(520px,100%); background:#222; border:1px solid rgba(250,250,250,.09); border-radius:18px; padding:26px 28px; }
+  h1 { margin:0 0 6px; font-size:20px; }
+  p  { margin:0 0 14px; font-size:14px; line-height:1.6; color:#a0a0a0; }
+  strong { color:#dbdbdb; }
+  .brand { display:flex; align-items:center; gap:9px; margin-bottom:18px; font-weight:600; font-size:14px; }
+  .mark { display:flex; flex-direction:column; gap:2px; width:24px; height:24px; padding:0 5px; border-radius:7px; background:#0f172a; justify-content:center; }
+  .mark i { display:block; height:3px; border-radius:2px; background:#f59e0b; }
+  .mark i:nth-child(2){ width:78%; background:#fbbf24 } .mark i:nth-child(3){ width:56%; background:#fde68a }
+  code { display:block; margin:14px 0; padding:12px 14px; border-radius:11px; background:#1a1a1c; border:1px solid rgba(250,250,250,.09);
+         font-size:15px; letter-spacing:.02em; word-break:break-all; }
+  ol { margin:0; padding-left:20px; font-size:14px; line-height:1.7; color:#a0a0a0; }
+  .error { color:#ef5350; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand"><span class="mark"><i></i><i></i><i></i></span> Tabbitat</div>
+    ${invite
+      ? `<h1>${title}</h1>
+         <p>En el servidor <strong>${env.serverName}</strong>, rol: ${role}.</p>
+         <code>${workspace}</code>
+         <ol>
+           <li>Abre Tabbitat → <strong>Ajustes → Cuenta → Conectar</strong>.</li>
+           <li>Pega esta URL del servidor y el correo con el que te invitaron.</li>
+           <li>Usa este código cuando lo pida:</li>
+         </ol>
+         <code>${code}</code>`
+      : `<h1 class="error">${title}</h1>
+         <p>El enlace venció o ya se usó. Pide una invitación nueva.</p>`}
+  </div>
+</body>
+</html>`);
 });
 
 app.post('/invites/:code/accept', auth, (c) => {

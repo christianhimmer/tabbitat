@@ -53,6 +53,30 @@ tailscale serve --bg 8787
 Queda en `https://<maquina>.<tu-tailnet>.ts.net`. Solo entra quien esté en tu
 Tailnet. Es lo que usa el dueño del proyecto para su familia.
 
+## Compartir una mesa con alguien de otro servidor
+
+Cada mesa vive en **el servidor de quien la creó**. No hay federación ni
+servidores hablándose: la extensión se conecta a **varios servidores a la vez**,
+cada uno con su cuenta.
+
+1. Juan, dueño de la mesa, invita por correo:
+
+   ```bash
+   curl -X POST https://juan.example.com/workspaces/<id>/invites \
+     -H "authorization: Bearer <token>" \
+     -H 'content-type: application/json' \
+     -d '{"role":"editor","email":"amigo@example.com"}'
+   ```
+
+2. Le manda el enlace `https://juan.example.com/join/<codigo>`.
+3. El invitado abre la página, ve de qué mesa se trata y sigue las instrucciones:
+   en la extensión, Ajustes → Cuenta → Conectar, pega la URL y el código.
+4. En el riel le aparece **esa mesa** junto a las suyas. El servidor de Juan no
+   conoce al de nadie más.
+
+El registro sigue cerrado: sin invitación no entra nadie, ni en tu servidor ni
+en el de tu amigo.
+
 ## Cuentas e invitaciones
 
 - **Registro cerrado por defecto** (`ALLOW_REGISTRATION=false`). Solo entra

@@ -8,6 +8,8 @@ function flag(name: string, fallback = false): boolean {
 
 export const env = {
   port: Number(process.env.PORT ?? 8787),
+  /** Nombre visible para quien recibe una invitación ("Casa de Juan"). */
+  serverName: process.env.SERVER_NAME?.trim() || 'Tabbitat',
   dbPath: process.env.DATABASE_PATH ?? './data/tabbitat.db',
   /** Solo para pruebas: abre el registro sin invitación. */
   allowRegistration: flag('ALLOW_REGISTRATION'),
