@@ -1027,6 +1027,7 @@ export default function App() {
       <>
         <Onboarding
           onConnect={() => setLoginOpen(true)}
+          onReset={() => void resetLocal()}
           busy={syncing}
           error={connectError}
         />

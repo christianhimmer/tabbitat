@@ -2559,3 +2559,15 @@ button:disabled {
   color: var(--muted);
   text-align: center;
 }
+
+.link-button.is-centered {
+  display: block;
+  margin: 12px auto 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.link-button.is-centered:hover {
+  color: var(--danger);
+}

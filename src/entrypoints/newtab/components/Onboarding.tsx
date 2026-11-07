@@ -1,5 +1,6 @@
 interface Props {
   onConnect: () => void;
+  onReset: () => void;
   busy: boolean;
   error: string | null;
 }
@@ -10,7 +11,7 @@ interface Props {
  * Tabbitat no funciona suelto a propósito: los datos viven en tu servidor para
  * que todos los navegadores vean lo mismo.
  */
-export function Onboarding({ onConnect, busy, error }: Props) {
+export function Onboarding({ onConnect, onReset, busy, error }: Props) {
   return (
     <div className="onboarding">
       <div className="onboarding-card">
@@ -45,6 +46,10 @@ export function Onboarding({ onConnect, busy, error }: Props) {
           ¿No tienes servidor? Se instala con Docker en dos comandos. Las instrucciones están en el
           repositorio.
         </p>
+
+        <button type="button" className="link-button is-centered" onClick={onReset}>
+          Borrar todos los datos locales y empezar de cero
+        </button>
       </div>
     </div>
   );
