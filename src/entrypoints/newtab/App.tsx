@@ -945,7 +945,7 @@ export default function App() {
 
   const resetLocal = async () => {
     const ok = window.confirm(
-      'Se borrarán TODOS los datos de este navegador: mesas, colecciones, pestañas, etiquetas y la conexión.\n\nLo que esté en el servidor no se toca. ¿Seguir?',
+      'Se borrarán los datos de Tabbitat guardados en este navegador: mesas, colecciones, pestañas guardadas, etiquetas y la conexión.\n\nNo se tocan los marcadores ni las pestañas abiertas de tu navegador, y lo que esté en el servidor tampoco. ¿Seguir?',
     );
     if (!ok) return;
 
@@ -1027,7 +1027,6 @@ export default function App() {
       <>
         <Onboarding
           onConnect={() => setLoginOpen(true)}
-          onReset={() => void resetLocal()}
           busy={syncing}
           error={connectError}
         />

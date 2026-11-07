@@ -72,14 +72,17 @@ export function ServerSection({
           proyecto.
         </p>
 
-        <h3 className="settings-sub">Datos locales</h3>
+        <h3 className="settings-sub">Datos de Tabbitat en este navegador</h3>
         <div className="settings-row">
           <div className="settings-row-text">
-            <strong>Borrar todo y empezar de cero</strong>
-            <span>Borra mesas, colecciones, pestañas y etiquetas de este navegador.</span>
+            <strong>Restablecer Tabbitat</strong>
+            <span>
+              Borra las mesas, colecciones, pestañas guardadas y etiquetas de Tabbitat. No toca los
+              marcadores ni las pestañas abiertas de tu navegador.
+            </span>
           </div>
           <button type="button" className="button is-danger" onClick={onReset}>
-            Borrar todo
+            Restablecer
           </button>
         </div>
       </>
@@ -120,14 +123,17 @@ export function ServerSection({
         </button>
       </div>
 
-      <h3 className="settings-sub">Datos locales</h3>
+      <h3 className="settings-sub">Datos de Tabbitat en este navegador</h3>
       <div className="settings-row">
         <div className="settings-row-text">
-          <strong>Borrar todo y empezar de cero</strong>
-          <span>Borra este navegador y también la conexión. El servidor no se toca.</span>
+          <strong>Restablecer Tabbitat</strong>
+          <span>
+            Borra los datos de Tabbitat en este navegador y la conexión con el servidor. El servidor
+            no se toca.
+          </span>
         </div>
         <button type="button" className="button is-danger" onClick={onReset}>
-          Borrar todo
+          Restablecer
         </button>
       </div>
 
