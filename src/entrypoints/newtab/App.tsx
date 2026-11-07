@@ -943,16 +943,6 @@ export default function App() {
     if (pulled[0]) selectWorkspace(pulled[0].id);
   };
 
-  const resetLocal = async () => {
-    const ok = window.confirm(
-      'Se borrarán TODOS los datos de este navegador: mesas, colecciones, pestañas, etiquetas y la conexión.\n\nLo que esté en el servidor no se toca. ¿Seguir?',
-    );
-    if (!ok) return;
-
-    await db.delete();
-    window.location.reload();
-  };
-
   const disconnect = async () => {
     if (!connection) return;
     const ok = window.confirm(
@@ -1027,7 +1017,6 @@ export default function App() {
       <>
         <Onboarding
           onConnect={() => setLoginOpen(true)}
-          onReset={() => void resetLocal()}
           busy={syncing}
           error={connectError}
         />
@@ -1398,7 +1387,6 @@ export default function App() {
             onLoadInvites: (id) => void loadInvites(id),
             onCreateInvite: (id, role) => void createInvite(id, role),
             onRevokeInvite: (code) => void revokeInvite(code),
-            onReset: () => void resetLocal(),
           }}
         />
       )}

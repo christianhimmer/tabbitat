@@ -20,7 +20,6 @@ interface Props {
   onLoadInvites: (workspaceId: string) => void;
   onCreateInvite: (workspaceId: string, role: 'editor' | 'viewer') => void;
   onRevokeInvite: (code: string) => void;
-  onReset: () => void;
 }
 
 /** Ajustes → Servidor: conexión, estado y (si eres admin) invitaciones. */
@@ -37,7 +36,6 @@ export function ServerSection({
   onLoadInvites,
   onCreateInvite,
   onRevokeInvite,
-  onReset,
 }: Props) {
   const [workspaceId, setWorkspaceId] = useState('');
 
@@ -71,17 +69,6 @@ export function ServerSection({
           ¿No tienes servidor? Se instala con Docker en dos comandos. Instrucciones en el README del
           proyecto.
         </p>
-
-        <h3 className="settings-sub">Datos locales</h3>
-        <div className="settings-row">
-          <div className="settings-row-text">
-            <strong>Borrar todo y empezar de cero</strong>
-            <span>Borra mesas, colecciones, pestañas y etiquetas de este navegador.</span>
-          </div>
-          <button type="button" className="button is-danger" onClick={onReset}>
-            Borrar todo
-          </button>
-        </div>
       </>
     );
   }
@@ -117,17 +104,6 @@ export function ServerSection({
         </div>
         <button type="button" className="button" onClick={onSync} disabled={syncing}>
           {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
-        </button>
-      </div>
-
-      <h3 className="settings-sub">Datos locales</h3>
-      <div className="settings-row">
-        <div className="settings-row-text">
-          <strong>Borrar todo y empezar de cero</strong>
-          <span>Borra este navegador y también la conexión. El servidor no se toca.</span>
-        </div>
-        <button type="button" className="button is-danger" onClick={onReset}>
-          Borrar todo
         </button>
       </div>
 
