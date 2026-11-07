@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { randomUUID } from 'node:crypto';
-import { db } from './db.js';
+import { db, getSetting, setSetting } from './db.js';
 import { env, VERSION } from './env.js';
 import {
   acceptInvite,
   countUsers,
+  isAdmin,
+  sha256,
   createInvite,
   createSession,
   createUser,
@@ -26,6 +28,55 @@ export const app = new Hono<{ Variables: Variables }>();
 app.use('*', cors({ origin: '*', allowHeaders: ['Authorization', 'Content-Type'], allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'] }));
 
 app.get('/health', (c) => c.json({ ok: true, service: 'tabbitat-sync', version: VERSION }));
+
+
+/** Página raíz: alguien abre la URL en el navegador y entiende qué es esto. */
+app.get('/', (c) =>
+  c.html(`<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${env.serverName} · Tabbitat</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#1c1c1e; color:#dbdbdb;
+         font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding:24px; }
+  .card { width:min(560px,100%); background:#222; border:1px solid rgba(250,250,250,.09); border-radius:18px; padding:28px 30px; }
+  .brand { display:flex; align-items:center; gap:10px; margin-bottom:20px; font-weight:600; font-size:15px; }
+  .mark { display:flex; flex-direction:column; gap:2px; width:26px; height:26px; padding:0 5px; border-radius:7px; background:#0f172a; justify-content:center; }
+  .mark i { display:block; height:3px; border-radius:2px; background:#f59e0b; }
+  .mark i:nth-child(2){ width:78%; background:#fbbf24 } .mark i:nth-child(3){ width:56%; background:#fde68a }
+  h1 { margin:0 0 4px; font-size:21px; letter-spacing:-.01em; }
+  .sub { margin:0 0 18px; font-size:13px; color:#a0a0a0; }
+  .pill { display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:999px;
+          background:rgba(34,197,94,.12); color:#4ade80; font-size:12px; font-weight:600; margin-bottom:18px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:#22c55e; }
+  p, li { font-size:13.5px; line-height:1.65; color:#a0a0a0; }
+  strong { color:#dbdbdb; font-weight:600; }
+  ol { margin:0; padding-left:20px; }
+  code { padding:2px 6px; border-radius:5px; background:#1a1a1c; border:1px solid rgba(250,250,250,.09); font-size:12.5px; }
+  footer { margin-top:20px; padding-top:14px; border-top:1px solid rgba(250,250,250,.09); font-size:12px; color:#7c7c7c; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand"><span class="mark"><i></i><i></i><i></i></span> Tabbitat</div>
+    <h1>Servidor de sincronización</h1>
+    <p class="sub">${env.serverName}</p>
+    <div class="pill"><span class="dot"></span> funcionando</div>
+    <p><strong>Registro cerrado.</strong> Solo se puede crear cuenta con una invitación de quien administra este servidor.</p>
+    <p>Para conectar la extensión:</p>
+    <ol>
+      <li>Abre Tabbitat y ve a <strong>Ajustes → Cuenta</strong>.</li>
+      <li>Elige <strong>Conectar a mi servidor</strong>.</li>
+      <li>Pega la dirección del servidor <code>${env.publicUrl || 'https://tu-servidor'}</code> y el correo con el que te invitaron.</li>
+    </ol>
+    <footer>tabbitat-sync v${VERSION} · datos en SQLite, un solo contenedor</footer>
+  </div>
+</body>
+</html>`),
+);
 
 /** Identidad pública del servidor: la extensión la usa al conectar. */
 app.get('/server', (c) =>
@@ -54,6 +105,27 @@ const auth = async (
 
 const isEmail = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
 
+/** Crea una mesa con su dueño. Devuelve el id. */
+function createWorkspaceFor(userId: string, name: string): string {
+  const now = Date.now();
+  const id = randomUUID();
+
+  db.transaction(() => {
+    db.prepare(
+      `insert into workspaces (id, name, owner_id, position, created_at, updated_at, rev, server_seq)
+       values (?, ?, ?, ?, ?, ?, ?, (select coalesce(max(server_seq),0)+1 from workspaces))`,
+    ).run(id, name, userId, now, now, now, randomUUID());
+
+    db.prepare(
+      'insert into memberships (workspace_id, user_id, role, created_at) values (?, ?, ?, ?)',
+    ).run(id, userId, 'owner', now);
+  })();
+
+  return id;
+}
+
+const registrationOpen = () => getSetting('registration_open', env.allowRegistration ? '1' : '0') === '1';
+
 // ---------------------------------------------------------------------------
 // Cuentas
 // ---------------------------------------------------------------------------
@@ -70,14 +142,17 @@ app.post('/auth/register', async (c) => {
   const invite = body.invite ? findInvite(body.invite) : null;
   const first = countUsers() === 0;
 
-  if (!first && !invite && !env.allowRegistration) {
+  if (!first && !invite && !registrationOpen()) {
     return c.json({ error: 'El registro está cerrado: hace falta una invitación' }, 403);
   }
 
-  const user = createUser(email, password, body.name ?? '');
   if (invite?.email && invite.email !== email) {
     return c.json({ error: 'La invitación es para otro correo' }, 403);
   }
+
+  // El primero que se registra es el administrador y estrena su mesa.
+  const user = createUser(email, password, body.name ?? '', first);
+  if (first) createWorkspaceFor(user.id, 'Mi mesa de trabajo');
   if (body.invite) acceptInvite(body.invite, user.id);
 
   const token = createSession(user.id);
@@ -140,19 +215,7 @@ app.post('/workspaces', auth, async (c) => {
   const name = (body.name ?? '').trim();
   if (!name) return c.json({ error: 'Falta el nombre' }, 400);
 
-  const now = Date.now();
-  const id = randomUUID();
-
-  db.transaction(() => {
-    db.prepare(
-      `insert into workspaces (id, name, owner_id, position, created_at, updated_at, rev, server_seq)
-       values (?, ?, ?, ?, ?, ?, ?, (select coalesce(max(server_seq),0)+1 from workspaces))`,
-    ).run(id, name, user.id, now, now, now, randomUUID());
-
-    db.prepare(
-      'insert into memberships (workspace_id, user_id, role, created_at) values (?, ?, ?, ?)',
-    ).run(id, user.id, 'owner', now);
-  })();
+  const id = createWorkspaceFor(user.id, name);
 
   return c.json({ id, name }, 201);
 });
@@ -256,6 +319,85 @@ app.post('/invites/:code/accept', auth, (c) => {
   const workspaceId = acceptInvite(c.req.param('code'), user.id);
   if (!workspaceId) return c.json({ error: 'Invitación vencida o ya usada' }, 404);
   return c.json({ workspaceId });
+});
+
+
+// ---------------------------------------------------------------------------
+// Ajustes del servidor (solo administrador)
+// ---------------------------------------------------------------------------
+
+app.get('/settings', auth, (c) => {
+  const user = c.get('user');
+  return c.json({
+    serverName: env.serverName,
+    registrationOpen: registrationOpen(),
+    isAdmin: isAdmin(user.id),
+    publicUrl: env.publicUrl,
+  });
+});
+
+app.patch('/settings', auth, async (c) => {
+  const user = c.get('user');
+  if (!isAdmin(user.id)) return c.json({ error: 'Solo el administrador' }, 403);
+
+  const body = await c.req.json<{ registrationOpen?: boolean }>();
+  if (typeof body.registrationOpen === 'boolean') {
+    setSetting('registration_open', body.registrationOpen ? '1' : '0');
+  }
+
+  return c.json({ registrationOpen: registrationOpen() });
+});
+
+/** Invitaciones pendientes de una mesa, con su enlace listo para mandar. */
+app.get('/workspaces/:id/invites', auth, (c) => {
+  const user = c.get('user');
+  const workspaceId = c.req.param('id');
+
+  if (roleIn(workspaceId, user.id) !== 'owner') {
+    return c.json({ error: 'Solo el dueño puede ver las invitaciones' }, 403);
+  }
+
+  const rows = db
+    .prepare(
+      `select code, email, role, created_at, expires_at from invites
+        where workspace_id = ? and accepted_at is null and expires_at > ?
+        order by created_at desc`,
+    )
+    .all(workspaceId, Date.now()) as Array<{
+    code: string | null;
+    email: string | null;
+    role: string;
+    created_at: number;
+    expires_at: number;
+  }>;
+
+  const base = env.publicUrl || '';
+  return c.json({
+    invites: rows.map((row) => ({
+      code: row.code,
+      email: row.email,
+      role: row.role,
+      expiresAt: row.expires_at,
+      link: row.code ? `${base}/join/${row.code}` : null,
+    })),
+  });
+});
+
+app.delete('/invites/:code', auth, (c) => {
+  const user = c.get('user');
+  const code = c.req.param('code');
+
+  const invite = db
+    .prepare('select workspace_id from invites where code_hash = ?')
+    .get(sha256(code)) as { workspace_id: string } | undefined;
+
+  if (!invite) return c.json({ error: 'No existe' }, 404);
+  if (roleIn(invite.workspace_id, user.id) !== 'owner') {
+    return c.json({ error: 'Solo el dueño puede revocar' }, 403);
+  }
+
+  db.prepare('delete from invites where code_hash = ?').run(sha256(code));
+  return c.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------

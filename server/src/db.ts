@@ -23,7 +23,13 @@ create table if not exists users (
   email         text not null unique,
   password_hash text not null,
   name          text not null,
-  created_at    integer not null
+  created_at    integer not null,
+  is_admin      integer not null default 0
+);
+
+create table if not exists settings (
+  key   text primary key,
+  value text not null
 );
 
 create table if not exists tokens (
@@ -57,6 +63,7 @@ create table if not exists memberships (
 
 create table if not exists invites (
   code_hash    text primary key,
+  code         text,
   workspace_id text not null references workspaces(id) on delete cascade,
   email        text,
   role         text not null check (role in ('editor','viewer')),
@@ -139,6 +146,30 @@ create index if not exists idx_lists_seq on lists(server_seq);
 create index if not exists idx_cards_seq on cards(server_seq);
 create index if not exists idx_labels_seq on labels(server_seq);
 `);
+
+/** Añade una columna si la base viene de una versión anterior. */
+function ensureColumn(table: string, column: string, definition: string): void {
+  const columns = db.prepare(`pragma table_info(${table})`).all() as Array<{ name: string }>;
+  if (columns.some((row) => row.name === column)) return;
+  db.exec(`alter table ${table} add column ${column} ${definition}`);
+}
+
+ensureColumn('users', 'is_admin', 'integer not null default 0');
+ensureColumn('invites', 'code', 'text');
+
+/** Ajustes del servidor que el administrador puede cambiar en caliente. */
+export function getSetting(key: string, fallback: string): string {
+  const row = db.prepare('select value from settings where key = ?').get(key) as
+    | { value: string }
+    | undefined;
+  return row?.value ?? fallback;
+}
+
+export function setSetting(key: string, value: string): void {
+  db.prepare(
+    'insert into settings (key, value) values (?, ?) on conflict(key) do update set value = excluded.value',
+  ).run(key, value);
+}
 
 /** Siguiente valor del cursor global. Se llama dentro de la transacción de escritura. */
 export function nextSeq(): number {

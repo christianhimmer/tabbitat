@@ -9,6 +9,7 @@ export interface User {
   email: string;
   name: string;
   created_at: number;
+  is_admin: number;
 }
 
 export function hashPassword(password: string): string {
@@ -30,19 +31,27 @@ export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-export function createUser(email: string, password: string, name: string): User {
+export function createUser(email: string, password: string, name: string, isAdmin = false): User {
   const user: User = {
     id: randomUUID(),
     email: email.trim().toLowerCase(),
     name: name.trim() || email.split('@')[0] || 'Sin nombre',
     created_at: Date.now(),
+    is_admin: isAdmin ? 1 : 0,
   };
 
   db.prepare(
-    'insert into users (id, email, password_hash, name, created_at) values (?, ?, ?, ?, ?)',
-  ).run(user.id, user.email, hashPassword(password), user.name, user.created_at);
+    'insert into users (id, email, password_hash, name, created_at, is_admin) values (?, ?, ?, ?, ?, ?)',
+  ).run(user.id, user.email, hashPassword(password), user.name, user.created_at, user.is_admin);
 
   return user;
+}
+
+export function isAdmin(userId: string): boolean {
+  const row = db.prepare('select is_admin from users where id = ?').get(userId) as
+    | { is_admin: number }
+    | undefined;
+  return row?.is_admin === 1;
 }
 
 export function findUserByEmail(email: string): (User & { password_hash: string }) | null {
@@ -75,7 +84,7 @@ export function createSession(userId: string): string {
 export function userFromToken(token: string): User | null {
   const row = db
     .prepare(
-      `select u.id, u.email, u.name, u.created_at from tokens t
+      `select u.id, u.email, u.name, u.created_at, u.is_admin from tokens t
          join users u on u.id = t.user_id
         where t.token_hash = ? and t.expires_at > ?`,
     )
@@ -100,9 +109,9 @@ export function createInvite(
   const expiresAt = now + 14 * 24 * 60 * 60 * 1000;
 
   db.prepare(
-    `insert into invites (code_hash, workspace_id, email, role, created_by, created_at, expires_at)
-     values (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(sha256(code), workspaceId, email?.toLowerCase() ?? null, role, createdBy, now, expiresAt);
+    `insert into invites (code_hash, code, workspace_id, email, role, created_by, created_at, expires_at)
+     values (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(sha256(code), code, workspaceId, email?.toLowerCase() ?? null, role, createdBy, now, expiresAt);
 
   return { code, expiresAt };
 }

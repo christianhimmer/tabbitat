@@ -10,6 +10,19 @@ import { env, VERSION } from './env.js';
  * administradora con su mesa inicial. Así el primer arranque deja algo usable.
  */
 function bootstrap(): void {
+  // Autocuración: si hay usuarios pero ninguno es administrador, el más antiguo
+  // pasa a serlo. Cubre bases creadas antes de existir el rol.
+  const admins = db.prepare('select count(*) as n from users where is_admin = 1').get() as { n: number };
+  if (admins.n === 0) {
+    const oldest = db.prepare('select id, email from users order by created_at limit 1').get() as
+      | { id: string; email: string }
+      | undefined;
+    if (oldest) {
+      db.prepare('update users set is_admin = 1 where id = ?').run(oldest.id);
+      console.log(`[tabbitat] ${oldest.email} pasa a administrador`);
+    }
+  }
+
   if (countUsers() > 0) return;
 
   if (!env.adminEmail || !env.adminPassword) {
@@ -19,7 +32,7 @@ function bootstrap(): void {
     return;
   }
 
-  const user = createUser(env.adminEmail, env.adminPassword, env.adminEmail.split('@')[0] ?? 'Admin');
+  const user = createUser(env.adminEmail, env.adminPassword, env.adminEmail.split('@')[0] ?? 'Admin', true);
   const now = Date.now();
   const workspaceId = randomUUID();
 
