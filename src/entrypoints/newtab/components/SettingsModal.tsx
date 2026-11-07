@@ -481,7 +481,7 @@ function WorkspaceSection({ workspace, onWorkspace, onDeleteWorkspace, onExport,
           Elegir archivo
           <input
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.html,.htm"
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0];

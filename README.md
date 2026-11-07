@@ -3,7 +3,7 @@
 **El hábitat de tus pestañas.** Gestor de pestañas para Chrome: guarda pestañas en
 colecciones, guarda y restaura sesiones completas, y encuéntralo todo al instante.
 
-Sin cuenta. Sin límite de pestañas. Sin telemetría.
+Tu servidor, tus datos. Sin límite de pestañas y sin telemetría.
 
 > Estado: **fase 1 completa**. Corre en Chrome con: colecciones en acordeón,
 > espacios con color, arrastrar y soltar pestañas, selección múltiple, mover,
@@ -22,7 +22,7 @@ Sin cuenta. Sin límite de pestañas. Sin telemetría.
 | **Etiquetas** | por pestaña, se escriben separadas por coma o se eligen de las existentes |
 | **Ventana completa** | guardar todas las pestañas abiertas como una colección (o guardarlas y cerrarlas) |
 | **Vista** | tarjetas, compacta, lista o cuadrícula; orden por fecha, nombre o manual |
-| **Respaldo** | exportar/importar JSON propio e importar el export de Toby |
+| **Respaldo** | exportar/importar JSON propio, export de Toby y marcadores HTML (Chrome, Raindrop) |
 | **Ajustes** | perfil, tema, etiquetas, datos de la mesa de trabajo, atajos |
 | **Atajos** | `/` busca, `Esc` limpia, `Ctrl+Enter` guarda, `Alt+]` / `Alt+[` cambian de espacio |
 
@@ -34,8 +34,10 @@ nada a ningún servidor: tus pestañas viven en tu navegador.
 
 ## Principios
 
-1. **Local-first.** IndexedDB es la fuente de verdad. Funciona offline, completo.
-2. **Sin cuenta.** No hay registro para usar la extensión.
+1. **Tu servidor manda.** La extensión se conecta a un servidor propio: los datos
+   son tuyos y todos los navegadores ven lo mismo. IndexedDB es la caché local,
+   así que la app sigue funcionando sin conexión y sincroniza al volver.
+2. **Cuenta propia.** Cada persona se registra en un servidor con invitación.
 3. **Tus datos son tuyos.** Exportación en JSON abierto, siempre disponible.
 4. **Sin telemetría.** Cero analytics, cero llamadas a dominios de terceros.
 5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`, `tabGroups`.
@@ -46,8 +48,8 @@ Nada de CDNs: la extensión funciona sin conexión.
 
 ## Servidor (opcional)
 
-Para compartir mesas de trabajo entre dispositivos o con otras personas hace
-falta un servidor propio. Está en `server/` y se levanta con Docker:
+**La extensión necesita un servidor.** Es la única forma de que Chrome, Edge y
+Firefox vean lo mismo. Está en `server/` y se levanta con Docker:
 
 ```bash
 cp server/.env.example server/.env   # editar ADMIN_EMAIL y ADMIN_PASSWORD

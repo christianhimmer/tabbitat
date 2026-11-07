@@ -14,7 +14,6 @@ import {
   deleteSpace,
   deleteWorkspace,
   ensureDefaultSpace,
-  ensureDefaultWorkspace,
   ensureLabel,
   listLabels,
   listLists,
@@ -53,6 +52,8 @@ import {
   type TabsView,
 } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
+import { looksLikeBookmarks } from '@/db/bookmarks';
+import { importBookmarks } from '@/db/importBookmarks';
 import { db } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
@@ -76,6 +77,7 @@ import { loadConnections, removeConnection, upsertConnection, type Connection } 
 import { normalizeUrl, server, type Invite, type ServerSettings } from '@/sync/client';
 import { syncConnection } from '@/sync/engine';
 import { LoginDialog, type ConnectInput } from './components/LoginDialog';
+import { Onboarding } from './components/Onboarding';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 
 const EMPTY_LISTS: TabList[] = [];
@@ -141,6 +143,8 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [connectionsReady, setConnectionsReady] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
@@ -156,10 +160,6 @@ export default function App() {
   const currentWindowId = useCurrentWindowId();
 
   useEffect(() => {
-    void ensureDefaultWorkspace().then((workspace) => setWorkspaceId(workspace.id));
-  }, []);
-
-  useEffect(() => {
     if (!workspaceId) return;
     void ensureDefaultSpace(workspaceId).then((space) => setSpaceId(space.id));
   }, [workspaceId]);
@@ -171,6 +171,13 @@ export default function App() {
     [workspaceId],
     EMPTY_SPACES,
   );
+
+  // Sin servidor no se crea nada: la app arranca en la pantalla de conexión.
+  useEffect(() => {
+    if (workspaceId) return;
+    const first = workspaces[0];
+    if (first) setWorkspaceId(first.id);
+  }, [workspaces, workspaceId]);
 
   const collections = useLiveQuery(
     () => (spaceId ? listLists(spaceId) : Promise.resolve(EMPTY_LISTS)),
@@ -811,7 +818,20 @@ export default function App() {
     if (!spaceId) return;
     setBusy(true);
     try {
-      const { source, result, skipped } = await importAnyFile(await file.text(), workspaceId ?? undefined);
+      const text = await file.text();
+
+      // Marcadores HTML: sirve para Raindrop, Chrome, Edge y Firefox.
+      if (looksLikeBookmarks(text)) {
+        const imported = await importBookmarks(spaceId, text);
+        setToast(
+          `Marcadores: ${imported.cards} pestañas en ${imported.lists} colecciones${
+            imported.skipped > 0 ? ` · ${imported.skipped} repetidas` : ''
+          }`,
+        );
+        return;
+      }
+
+      const { source, result, skipped } = await importAnyFile(text, workspaceId ?? undefined);
       const parts = [
         `${result.cardsAdded} pestañas`,
         `${result.listsCreated} listas nuevas`,
@@ -833,7 +853,10 @@ export default function App() {
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
-    void loadConnections().then(setConnections);
+    void loadConnections().then((list) => {
+      setConnections(list);
+      setConnectionsReady(true);
+    });
   }, []);
 
   const refreshServer = async (target: Connection) => {
@@ -879,6 +902,7 @@ export default function App() {
   };
 
   const connect = async (input: ConnectInput) => {
+    setConnectError(null);
     const url = normalizeUrl(input.serverUrl);
 
     const granted = await requestServerPermission(url);
@@ -917,6 +941,16 @@ export default function App() {
     // Salta a la primera mesa que trajo el servidor.
     const pulled = (await listWorkspaces()).filter((item) => item.connectionId === created.id);
     if (pulled[0]) selectWorkspace(pulled[0].id);
+  };
+
+  const resetLocal = async () => {
+    const ok = window.confirm(
+      'Se borrarán TODOS los datos de este navegador: mesas, colecciones, pestañas, etiquetas y la conexión.\n\nLo que esté en el servidor no se toca. ¿Seguir?',
+    );
+    if (!ok) return;
+
+    await db.delete();
+    window.location.reload();
   };
 
   const disconnect = async () => {
@@ -984,6 +1018,29 @@ export default function App() {
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
+
+  // Sin conexión no hay app: Tabbitat vive en el servidor a propósito.
+  if (!connectionsReady) return <div className="onboarding" />;
+
+  if (connections.length === 0) {
+    return (
+      <>
+        <Onboarding
+          onConnect={() => setLoginOpen(true)}
+          busy={syncing}
+          error={connectError}
+        />
+        {loginOpen && (
+          <LoginDialog
+            initialUrl=""
+            onClose={() => setLoginOpen(false)}
+            onConnect={connect}
+          />
+        )}
+        {toast && <div className="toast">{toast}</div>}
+      </>
+    );
+  }
 
   return (
     <div className={`shell${dragActive ? ' is-dragging' : ''}${panelOpen ? '' : ' is-panel-closed'}`}>
@@ -1340,6 +1397,7 @@ export default function App() {
             onLoadInvites: (id) => void loadInvites(id),
             onCreateInvite: (id, role) => void createInvite(id, role),
             onRevokeInvite: (code) => void revokeInvite(code),
+            onReset: () => void resetLocal(),
           }}
         />
       )}
