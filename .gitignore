@@ -9,6 +9,8 @@ dist/
 # Entorno local (nunca secretos versionados)
 .env
 .env.*
+# …pero la plantilla sí se versiona: es la que necesita quien despliega
+!.env.example
 
 # Sistema
 .DS_Store
