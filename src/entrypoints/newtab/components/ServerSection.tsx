@@ -23,6 +23,7 @@ interface Props {
   /** Mesas que solo existen en este navegador. */
   localWorkspaces: number;
   onRemoveLocalWorkspaces: () => void;
+  onResetCache: () => void;
 }
 
 /** Ajustes → Servidor: conexión, estado y (si eres admin) invitaciones. */
@@ -41,6 +42,7 @@ export function ServerSection({
   onRevokeInvite,
   localWorkspaces,
   onRemoveLocalWorkspaces,
+  onResetCache,
 }: Props) {
   const [workspaceId, setWorkspaceId] = useState('');
 
@@ -109,6 +111,16 @@ export function ServerSection({
         </div>
         <button type="button" className="button" onClick={onSync} disabled={syncing}>
           {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
+        </button>
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-text">
+          <strong>Volver a bajar del servidor</strong>
+          <span>Vacía la copia de este navegador y la descarga otra vez. El servidor no se toca.</span>
+        </div>
+        <button type="button" className="button ghost" onClick={onResetCache}>
+          Resincronizar
         </button>
       </div>
 

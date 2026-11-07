@@ -437,6 +437,43 @@ export default function App() {
     }
   };
 
+  /**
+   * Vacía los datos de este navegador y los vuelve a bajar del servidor.
+   * El servidor no se toca: si él está vacío, quedas con una mesa nueva.
+   */
+  const resetCache = async () => {
+    if (!connection) return;
+
+    const ok = window.confirm(
+      'Se borrarán los datos de este navegador y se volverán a bajar del servidor.\n\nEn el servidor no se borra nada. ¿Seguir?',
+    );
+    if (!ok) return;
+
+    await db.transaction(
+      'rw',
+      db.workspaces,
+      db.spaces,
+      db.lists,
+      db.cards,
+      db.labels,
+      async () => {
+        await db.cards.clear();
+        await db.labels.clear();
+        await db.lists.clear();
+        await db.spaces.clear();
+        await db.workspaces.clear();
+      },
+    );
+
+    const clean: Connection = { ...connection, cursor: 0, lastSyncAt: null };
+    await upsertConnection(clean);
+    setConnections(await loadConnections());
+    setSpaceId(null);
+    setWorkspaceId(null);
+    setToast('Caché vaciada · bajando del servidor');
+    await runSync(clean);
+  };
+
   /** Borra las mesas que solo viven en este navegador. */
   const removeLocalWorkspaces = async () => {
     const ok = window.confirm(
@@ -1449,6 +1486,7 @@ export default function App() {
             onRevokeInvite: (code) => void revokeInvite(code),
             localWorkspaces: workspaces.filter((item) => !item.connectionId && item.deletedAt === null).length,
             onRemoveLocalWorkspaces: () => void removeLocalWorkspaces(),
+            onResetCache: () => void resetCache(),
           }}
         />
       )}
