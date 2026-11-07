@@ -22,6 +22,7 @@ interface Props {
   onQuery: (query: string) => void;
   onOpenSettings: () => void;
   onOpenWorkspace: () => void;
+  onDeleteWorkspace: () => void;
 }
 
 /**
@@ -46,6 +47,7 @@ export function SpaceRail({
   onQuery,
   onOpenSettings,
   onOpenWorkspace,
+  onDeleteWorkspace,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -124,6 +126,7 @@ export function SpaceRail({
                 }}
               >
                 {item.name}
+                {!item.connectionId && <span className="menu-tag">local</span>}
               </button>
             ))}
             <button
@@ -151,6 +154,19 @@ export function SpaceRail({
                 ⚙
               </span>
               Ajustes de la mesa
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                setWorkspaceMenu(false);
+                onDeleteWorkspace();
+              }}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ✕
+              </span>
+              Eliminar esta mesa
             </button>
           </div>
         )}

@@ -2589,3 +2589,14 @@ button:disabled {
 .onboarding-link:hover {
   text-decoration: underline;
 }
+
+.menu-tag {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}

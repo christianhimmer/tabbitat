@@ -1053,6 +1053,7 @@ export default function App() {
         onQuery={setQuery}
         onOpenSettings={() => openSettings('profile')}
         onOpenWorkspace={() => openSettings('workspace')}
+        onDeleteWorkspace={() => void removeWorkspace()}
       />
 
       <main className="canvas">
