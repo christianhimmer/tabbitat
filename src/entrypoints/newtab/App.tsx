@@ -192,9 +192,13 @@ export default function App() {
     EMPTY_GROUPED,
   );
 
+  // Al sincronizar, las etiquetas llegan con el id del usuario en el servidor;
+  // antes de conectar, con null. Se usa el mismo criterio para listarlas.
+  const meId = connections[0]?.userId ?? null;
+
   const labels = useLiveQuery(
-    () => (spaceId ? listLabels(spaceId) : Promise.resolve(EMPTY_LABELS)),
-    [spaceId],
+    () => (spaceId ? listLabels(spaceId, meId) : Promise.resolve(EMPTY_LABELS)),
+    [spaceId, meId],
     EMPTY_LABELS,
   );
 
@@ -345,6 +349,12 @@ export default function App() {
     () => new Set(selection?.kind === 'tabs' ? selection.ids : []),
     [selection],
   );
+
+  const labelNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const label of labels) map.set(label.id, label.name);
+    return map;
+  }, [labels]);
 
   const labelUsage = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -911,7 +921,7 @@ export default function App() {
 
       // Marcadores HTML: sirve para Raindrop, Chrome, Edge y Firefox.
       if (looksLikeBookmarks(text)) {
-        const imported = await importBookmarks(spaceId, text);
+        const imported = await importBookmarks(spaceId, text, meId);
         setToast(
           `Importado: ${imported.cards} pestañas · ${imported.lists} colecciones${
             imported.tags > 0 ? ` · ${imported.tags} etiquetas` : ''
@@ -1301,6 +1311,9 @@ export default function App() {
                     card={card}
                     listName={listNames.get(card.listId)}
                     selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
+                    tagNames={card.labelIds
+                      .map((id) => labelNames.get(id))
+                      .filter((name): name is string => typeof name === 'string')}
                     onSelect={toggleTabSelection}
                     onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
                     onDelete={(row) => void deleteCard(row.id)}
@@ -1331,6 +1344,7 @@ export default function App() {
                   selected={selection?.kind === 'collections' && selection.ids.includes(list.id)}
                   onSelect={() => toggleCollectionSelection(list)}
                   selectedCards={selectedCards}
+                  labelNames={labelNames}
                   dragging={dragActive}
                   onToggle={() => toggle(list.id)}
                   onOpenCard={(card) =>
@@ -1386,7 +1400,7 @@ export default function App() {
           onSave={(changes) => {
             void (async () => {
               await updateCard(editing.id, { customTitle: changes.customTitle, note: changes.note });
-              if (spaceId) await setCardLabelsByNames(spaceId, editing.id, changes.tags);
+              if (spaceId) await setCardLabelsByNames(spaceId, editing.id, changes.tags, meId);
               setEditing(null);
               setToast('Pestaña actualizada');
             })();
@@ -1455,7 +1469,7 @@ export default function App() {
           onOpenInBackground={setOpenInBackground}
           labels={labels}
           labelUsage={labelUsage}
-          onCreateLabel={(name) => void ensureLabel(spaceId ?? '', name)}
+          onCreateLabel={(name) => void ensureLabel(spaceId ?? '', name, meId)}
           onRenameLabel={(id, name) => void renameLabel(id, name)}
           onColorLabel={(id, color) => void setLabelColor(id, color)}
           onDeleteLabel={(id) => void deleteLabel(id)}

@@ -1,13 +1,30 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
-import { ensureDefaultSpace } from '@/db/repo';
+import { db } from '@/db/db';
+import { touch } from '@/db/repo';
+import { isSavableUrl, urlKey } from '@/lib/url';
 
 /**
- * Service worker mínimo en fase 1: garantiza que el espacio personal exista
- * desde la instalación, para que el newtab siempre encuentre dónde escribir.
+ * Rellena el favicon de las pestañas guardadas cuando Chrome lo descubre.
+ *
+ * Muchas páginas no exponen el icono hasta que se cargan, así que al guardar
+ * queda vacío y la tarjeta muestra la inicial. Aquí, cuando el navegador
+ * reporta el favicon de esa URL, se completa la tarjeta.
  */
+async function fillFavicon(url: string, icon: string): Promise<void> {
+  const key = urlKey(url);
+  const rows = await db.cards
+    .filter((card) => card.deletedAt === null && !card.favIconUrl && urlKey(card.url) === key)
+    .toArray();
+
+  for (const card of rows) {
+    await db.cards.update(card.id, { favIconUrl: icon, ...touch() });
+  }
+}
+
 export default defineBackground(() => {
-  browser.runtime.onInstalled.addListener(() => {
-    void ensureDefaultSpace();
+  browser.tabs.onUpdated.addListener((_tabId, info, tab) => {
+    if (!info.favIconUrl || !isSavableUrl(tab.url)) return;
+    void fillFavicon(tab.url, info.favIconUrl);
   });
 });

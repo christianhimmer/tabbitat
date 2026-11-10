@@ -2600,3 +2600,152 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
+
+/* ------------------------------------------- Editor: Markdown y etiquetas -- */
+
+.textarea-wrap {
+  position: relative;
+}
+
+.textarea-wrap textarea {
+  width: 100%;
+  padding-right: 44px;
+}
+
+.md-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.md-hint:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* El tooltip del botón M↓ va hacia arriba para no salir del modal. */
+.md-hint.tip::after {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.note-preview.is-inline {
+  min-height: 92px;
+  background: var(--bg);
+}
+
+/* ------------------------------------------------- Lector de etiquetas -- */
+
+.tag-picker {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg);
+}
+
+.tag-picker:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.tag-picker input {
+  flex: 1;
+  min-width: 120px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+}
+
+.tag-menu {
+  position: absolute;
+  /* Hacia arriba: el campo está al final del modal y el cuerpo tiene scroll. */
+  bottom: calc(100% + 6px);
+  top: auto;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.tag-option:hover {
+  background: var(--panel-2);
+}
+
+.tag-option .tag-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.tag-option.is-new {
+  justify-content: space-between;
+  color: var(--accent);
+}
+
+.tag-option.is-new em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* --------------------------------------------- Etiquetas en la tarjeta -- */
+
+.tab-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.tag-pill {
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  color: var(--muted);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-pill.is-more {
+  background: transparent;
+  border: 1px solid var(--border);
+}

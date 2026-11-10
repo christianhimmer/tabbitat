@@ -20,6 +20,7 @@ export interface BookmarkImportResult {
 export async function importBookmarks(
   spaceId: string,
   html: string,
+  meId: string | null = null,
 ): Promise<BookmarkImportResult> {
   const groups = parseBookmarksHtml(html);
 
@@ -31,7 +32,7 @@ export async function importBookmarks(
       for (const tag of item.tags) {
         const key = nameKey(tag);
         if (labelIds.has(key)) continue;
-        const label = await ensureLabel(spaceId, tag);
+        const label = await ensureLabel(spaceId, tag, meId);
         if (label) labelIds.set(key, label.id);
       }
     }

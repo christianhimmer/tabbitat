@@ -383,21 +383,32 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
 // ---------------------------------------------------------------------------
 
 /**
- * Etiquetas del usuario local en ese espacio. Las de otras personas (`ownerId`
- * distinto de null) no se listan: son privadas de quien las creó.
+ * Etiquetas del usuario en ese espacio. `meId` es el id de la cuenta en el
+ * servidor (null si aún no está conectado). Las de otras personas no se listan.
  */
-export async function listLabels(spaceId: string): Promise<Label[]> {
+export async function listLabels(spaceId: string, meId: string | null = null): Promise<Label[]> {
   const rows = await db.labels.where('spaceId').equals(spaceId).toArray();
-  return alive(rows).filter((label) => (label.ownerId ?? null) === null);
+  // `null` = creada antes de conectar (o sin servidor): también es mía.
+  return alive(rows).filter((label) => isMine(label, meId));
+}
+
+/** Una etiqueta es mía si no tiene dueño local o si el dueño soy yo. */
+function isMine(label: Label, meId: string | null): boolean {
+  const owner = label.ownerId ?? null;
+  return owner === null || owner === meId;
 }
 
 /** Devuelve la etiqueta con ese nombre, creándola si no existe. */
-export async function ensureLabel(spaceId: string, name: string): Promise<Label | null> {
+export async function ensureLabel(
+  spaceId: string,
+  name: string,
+  meId: string | null = null,
+): Promise<Label | null> {
   const trimmed = name.trim();
   if (!trimmed) return null;
 
-  const rows = alive(await db.labels.where('spaceId').equals(spaceId).toArray()).filter(
-    (label) => (label.ownerId ?? null) === null,
+  const rows = alive(await db.labels.where('spaceId').equals(spaceId).toArray()).filter((label) =>
+    isMine(label, meId),
   );
   const existing = rows.find((label) => nameKey(label.name) === nameKey(trimmed));
   if (existing) return existing;
@@ -405,7 +416,7 @@ export async function ensureLabel(spaceId: string, name: string): Promise<Label 
   const label: Label = {
     ...base(),
     spaceId,
-    ownerId: null,
+    ownerId: meId,
     name: trimmed,
     color: null,
     position: maxPosition(rows) + POSITION_STEP,
@@ -419,10 +430,11 @@ export async function setCardLabelsByNames(
   spaceId: string,
   cardId: string,
   names: string[],
+  meId: string | null = null,
 ): Promise<void> {
   const ids: string[] = [];
   for (const name of names) {
-    const label = await ensureLabel(spaceId, name);
+    const label = await ensureLabel(spaceId, name, meId);
     if (label) ids.push(label.id);
   }
   await db.cards.update(cardId, { labelIds: ids, ...touch() });

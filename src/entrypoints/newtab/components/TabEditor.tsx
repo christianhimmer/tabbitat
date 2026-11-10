@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardTitle, type Card, type Label } from '@/db/types';
 import { hostOf } from '@/lib/url';
 import { renderMarkdown } from '@/lib/markdown';
@@ -12,10 +12,10 @@ interface Props {
 }
 
 /**
- * Editor de una pestaña guardada: título, nota y etiquetas.
+ * Editor de una pestaña guardada: título, nota (Markdown) y etiquetas.
  *
- * Las etiquetas se escriben separadas por coma (estilo RankMath) o se eligen de
- * las que ya existen. Las que no existen se crean al guardar.
+ * Las etiquetas se eligen de un desplegable que filtra al escribir; si el texto
+ * no existe, se ofrece crearlo. También se pueden escribir separadas por coma.
  */
 export function TabEditor({ card, labels, onClose, onSave }: Props) {
   const [title, setTitle] = useState(card.customTitle ?? card.title);
@@ -25,13 +25,27 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
       .map((id) => labels.find((label) => label.id === id)?.name)
       .filter((name): name is string => Boolean(name)),
   );
+
   const [entry, setEntry] = useState('');
+  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState(false);
+
   const firstField = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     firstField.current?.focus();
     firstField.current?.select();
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!picker.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
 
   const save = () => {
     const pending = entry.trim();
@@ -48,7 +62,10 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        if (preview) setPreview(false);
+        else onClose();
+      }
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         save();
@@ -66,15 +83,26 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
     if (names.length === 0) return;
     setTags((current) => mergeTags(current, names));
     setEntry('');
+    setOpen(false);
   };
 
   const removeTag = (name: string) => {
     setTags((current) => current.filter((tag) => tag.toLowerCase() !== name.toLowerCase()));
   };
 
-  const suggestions = labels.filter(
-    (label) => !tags.some((tag) => tag.toLowerCase() === label.name.toLowerCase()),
-  );
+  /** Coincidencias que aún no están puestas. */
+  const matches = useMemo(() => {
+    const query = entry.trim().toLowerCase();
+    return labels
+      .filter((label) => !tags.some((tag) => tag.toLowerCase() === label.name.toLowerCase()))
+      .filter((label) => (query ? label.name.toLowerCase().includes(query) : true))
+      .slice(0, 8);
+  }, [labels, tags, entry]);
+
+  const query = entry.trim();
+  const exactExists =
+    tags.some((tag) => tag.toLowerCase() === query.toLowerCase()) ||
+    labels.some((label) => label.name.toLowerCase() === query.toLowerCase());
 
   return (
     <div
@@ -91,6 +119,9 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
             <h2>Editar pestaña</h2>
             <span>{hostOf(card.url) || card.url}</span>
           </div>
+          <button type="button" className="ghost-icon" title="Cerrar" onClick={onClose}>
+            ✕
+          </button>
         </header>
 
         <div className="modal-body">
@@ -104,29 +135,39 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
             />
           </label>
 
-          <label className="field">
+          <div className="field">
             <span>Descripción</span>
-            <textarea
-              value={note}
-              rows={4}
-              placeholder="Puedes usar **negrita**, `código`, listas con - y enlaces."
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </label>
+            <div className="textarea-wrap">
+              {preview ? (
+                <div
+                  className="note-preview is-inline"
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(note || '_Sin descripción_') }}
+                />
+              ) : (
+                <textarea
+                  value={note}
+                  rows={4}
+                  placeholder="Escribe con **negrita**, `código`, listas con - y enlaces [texto](url)"
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              )}
 
-          {note.trim() && (
-            <div className="field">
-              <span>Vista previa</span>
-              <div
-                className="note-preview"
-                dangerouslySetInnerHTML={{ __html: renderMarkdown(note) }}
-              />
+              <button
+                type="button"
+                className="tip md-hint"
+                data-tip={preview ? 'Volver a editar' : 'Se admite formato con Markdown'}
+                title={preview ? 'Volver a editar' : 'Se admite formato con Markdown'}
+                onClick={() => setPreview((value) => !value)}
+              >
+                {preview ? 'M↑' : 'M↓'}
+              </button>
             </div>
-          )}
+          </div>
 
           <div className="field">
             <span>Etiquetas</span>
-            <div className="tag-input">
+
+            <div className="tag-picker" ref={picker}>
               {tags.map((tag) => (
                 <span key={tag} className="tag-chip">
                   {tag}
@@ -135,39 +176,67 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
                   </button>
                 </span>
               ))}
+
               <input
                 value={entry}
-                placeholder={tags.length === 0 ? 'Escribe y separa con coma' : ''}
-                onChange={(event) => setEntry(event.target.value)}
+                placeholder={tags.length === 0 ? 'Añadir etiquetas…' : ''}
+                onFocus={() => setOpen(true)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  // Coma = crear la etiqueta de inmediato.
+                  if (value.includes(',')) addTags(value);
+                  else {
+                    setEntry(value);
+                    setOpen(true);
+                  }
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === ',' || event.key === 'Enter') {
+                  if (event.key === 'Enter') {
                     event.preventDefault();
-                    addTags(event.currentTarget.value);
+                    if (entry.trim()) addTags(entry);
                   }
                   if (event.key === 'Backspace' && entry === '' && tags.length > 0) {
                     removeTag(tags[tags.length - 1]!);
                   }
-                }}
-                onBlur={() => {
-                  if (entry.trim()) addTags(entry);
+                  if (event.key === 'Escape' && open) {
+                    event.stopPropagation();
+                    setOpen(false);
+                  }
                 }}
               />
-            </div>
 
-            {suggestions.length > 0 && (
-              <div className="tag-suggestions">
-                {suggestions.map((label) => (
-                  <button
-                    key={label.id}
-                    type="button"
-                    className="tag-chip is-suggestion"
-                    onClick={() => addTags(label.name)}
-                  >
-                    {label.name}
-                  </button>
-                ))}
-              </div>
-            )}
+              {open && (matches.length > 0 || (query && !exactExists)) && (
+                <div className="tag-menu">
+                  {query && !exactExists && (
+                    <button
+                      type="button"
+                      className="tag-option is-new"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => addTags(query)}
+                    >
+                      <span>{query}</span>
+                      <em>Nueva etiqueta</em>
+                    </button>
+                  )}
+                  {matches.map((label) => (
+                    <button
+                      key={label.id}
+                      type="button"
+                      className="tag-option"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => addTags(label.name)}
+                    >
+                      <span
+                        className="tag-dot"
+                        style={{ background: label.color ?? 'var(--panel-3)' }}
+                        aria-hidden="true"
+                      />
+                      {label.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           <p className="field-hint">
