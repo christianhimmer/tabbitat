@@ -53,3 +53,19 @@ export function colorLabel(hex: string | null): string | null {
   if (!hex) return null;
   return COLOR_OPTIONS.find((option) => option.hex === hex)?.label ?? null;
 }
+
+
+/**
+ * Color de una etiqueta: el elegido a mano o uno derivado del nombre.
+ * Determinista: la misma etiqueta siempre tiene el mismo color.
+ */
+export function labelColor(name: string, color: string | null | undefined): string {
+  if (color) return color;
+
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+
+  return COLOR_OPTIONS[hash % COLOR_OPTIONS.length]!.hex;
+}

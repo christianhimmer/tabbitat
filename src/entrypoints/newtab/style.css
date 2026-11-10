@@ -1783,6 +1783,7 @@ button:disabled {
   gap: 14px;
   padding: 16px 18px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .field {
@@ -2634,7 +2635,10 @@ button:disabled {
 /* El tooltip del botón M↓ va hacia arriba para no salir del modal. */
 .md-hint.tip::after {
   top: auto;
+  right: 0;
+  left: auto;
   bottom: calc(100% + 6px);
+  transform: none;
 }
 
 .note-preview.is-inline {
@@ -2740,6 +2744,7 @@ button:disabled {
   background: var(--panel-3);
   color: var(--muted);
   font-size: 10px;
+  font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -9,8 +9,8 @@ interface Props {
   card: Card;
   /** Nombre de la colección donde vive, para los resultados de búsqueda. */
   listName?: string;
-  /** Nombres de las etiquetas de esta pestaña. */
-  tagNames?: string[];
+  /** Etiquetas de esta pestaña, con su color. */
+  tags?: Array<{ name: string; color: string }>;
   selected: boolean;
   /** Si se pasa, la tarjeta se puede arrastrar a otra colección. */
   onDragStart?: (event: DragEvent, card: Card) => void;
@@ -24,7 +24,7 @@ interface Props {
 export function TabCard({
   card,
   listName,
-  tagNames = [],
+  tags = [],
   selected,
   onDragStart,
   onSelect,
@@ -98,14 +98,22 @@ export function TabCard({
         )}
         {listName && <span className="tab-card-list">{listName}</span>}
 
-        {tagNames.length > 0 && (
+        {tags.length > 0 && (
           <span className="tab-card-tags">
-            {tagNames.slice(0, 2).map((tag) => (
-              <span key={tag} className="tag-pill">
-                {tag}
+            {tags.slice(0, 2).map((tag) => (
+              <span
+                key={tag.name}
+                className="tag-pill"
+                style={{ background: `${tag.color}26`, color: tag.color }}
+              >
+                {tag.name}
               </span>
             ))}
-            {tagNames.length > 2 && <span className="tag-pill is-more">+{tagNames.length - 2}</span>}
+            {tags.length > 2 && (
+              <span className="tag-pill is-more" title={tags.map((tag) => tag.name).join(', ')}>
+                +{tags.length - 2}
+              </span>
+            )}
           </span>
         )}
       </div>

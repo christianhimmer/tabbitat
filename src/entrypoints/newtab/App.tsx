@@ -72,7 +72,7 @@ import { SelectionBar } from './components/SelectionBar';
 import { ExportDialog } from './components/ExportDialog';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { colorFor } from './components/Favicon';
-import { COLOR_OPTIONS } from '@/lib/tabColors';
+import { COLOR_OPTIONS, labelColor } from '@/lib/tabColors';
 import { buildExport, downloadFile } from '@/lib/exportLists';
 import { loadConnections, removeConnection, upsertConnection, type Connection } from '@/sync/connections';
 import { normalizeUrl, server, type Invite, type ServerSettings } from '@/sync/client';
@@ -350,9 +350,11 @@ export default function App() {
     [selection],
   );
 
-  const labelNames = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const label of labels) map.set(label.id, label.name);
+  const labelInfo = useMemo(() => {
+    const map = new Map<string, { name: string; color: string }>();
+    for (const label of labels) {
+      map.set(label.id, { name: label.name, color: labelColor(label.name, label.color) });
+    }
     return map;
   }, [labels]);
 
@@ -1311,9 +1313,9 @@ export default function App() {
                     card={card}
                     listName={listNames.get(card.listId)}
                     selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
-                    tagNames={card.labelIds
-                      .map((id) => labelNames.get(id))
-                      .filter((name): name is string => typeof name === 'string')}
+                    tags={card.labelIds
+                      .map((id) => labelInfo.get(id))
+                      .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
                     onSelect={toggleTabSelection}
                     onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
                     onDelete={(row) => void deleteCard(row.id)}
@@ -1344,7 +1346,7 @@ export default function App() {
                   selected={selection?.kind === 'collections' && selection.ids.includes(list.id)}
                   onSelect={() => toggleCollectionSelection(list)}
                   selectedCards={selectedCards}
-                  labelNames={labelNames}
+                  labelInfo={labelInfo}
                   dragging={dragActive}
                   onToggle={() => toggle(list.id)}
                   onOpenCard={(card) =>

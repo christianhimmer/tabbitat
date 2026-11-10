@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardTitle, type Card, type Label } from '@/db/types';
 import { hostOf } from '@/lib/url';
 import { renderMarkdown } from '@/lib/markdown';
+import { labelColor } from '@/lib/tabColors';
 import { Favicon } from './Favicon';
 
 interface Props {
@@ -147,7 +148,6 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
                 <textarea
                   value={note}
                   rows={4}
-                  placeholder="Escribe con **negrita**, `código`, listas con - y enlaces [texto](url)"
                   onChange={(event) => setNote(event.target.value)}
                 />
               )}
@@ -156,7 +156,6 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
                 type="button"
                 className="tip md-hint"
                 data-tip={preview ? 'Volver a editar' : 'Se admite formato con Markdown'}
-                title={preview ? 'Volver a editar' : 'Se admite formato con Markdown'}
                 onClick={() => setPreview((value) => !value)}
               >
                 {preview ? 'M↑' : 'M↓'}
@@ -228,7 +227,7 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
                     >
                       <span
                         className="tag-dot"
-                        style={{ background: label.color ?? 'var(--panel-3)' }}
+                        style={{ background: labelColor(label.name, label.color) }}
                         aria-hidden="true"
                       />
                       {label.name}
@@ -250,7 +249,6 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
           </button>
           <button type="button" className="button" onClick={save}>
             Guardar
-            <span className="button-hint">Ctrl+Enter</span>
           </button>
         </footer>
       </div>

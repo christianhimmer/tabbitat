@@ -386,10 +386,17 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
  * Etiquetas del usuario en ese espacio. `meId` es el id de la cuenta en el
  * servidor (null si aún no está conectado). Las de otras personas no se listan.
  */
+/**
+ * Etiquetas del espacio que hay en este navegador.
+ *
+ * No se filtra por dueño: el servidor solo envía las del usuario (ADR-020), y
+ * lo que se crea aquí es suyo. Filtrar otra vez en el cliente hacía que una
+ * etiqueta con `ownerId` inesperado desapareciera de la vista.
+ */
 export async function listLabels(spaceId: string, meId: string | null = null): Promise<Label[]> {
+  void meId;
   const rows = await db.labels.where('spaceId').equals(spaceId).toArray();
-  // `null` = creada antes de conectar (o sin servidor): también es mía.
-  return alive(rows).filter((label) => isMine(label, meId));
+  return alive(rows);
 }
 
 /** Una etiqueta es mía si no tiene dueño local o si el dueño soy yo. */

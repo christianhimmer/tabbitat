@@ -26,8 +26,8 @@ interface Props {
   onSelect: () => void;
   /** Ids de pestañas seleccionadas (la selección es global al espacio). */
   selectedCards: ReadonlySet<string>;
-  /** id de etiqueta → nombre, para pintarlas en la tarjeta. */
-  labelNames: ReadonlyMap<string, string>;
+  /** id de etiqueta → { nombre, color }, para pintarlas en la tarjeta. */
+  labelInfo: ReadonlyMap<string, { name: string; color: string }>;
   /** Hay una pestaña arrastrándose en este momento. */
   dragging: boolean;
   onToggle: () => void;
@@ -60,7 +60,7 @@ export function CollectionSection({
   selected,
   onSelect,
   selectedCards,
-  labelNames,
+  labelInfo,
   dragging,
   onToggle,
   onOpenCard,
@@ -355,9 +355,9 @@ export function CollectionSection({
                   <TabCard
                     card={card}
                     selected={selectedCards.has(card.id)}
-                    tagNames={card.labelIds
-                      .map((id) => labelNames.get(id))
-                      .filter((name): name is string => typeof name === 'string')}
+                    tags={card.labelIds
+                      .map((id) => labelInfo.get(id))
+                      .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
                     onDragStart={(event, target) => setDragCard(event, { id: target.id, listId: list.id })}
                     onSelect={onSelectCard}
                     onOpen={onOpenCard}
