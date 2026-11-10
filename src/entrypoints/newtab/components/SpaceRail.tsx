@@ -18,6 +18,7 @@ interface Props {
   onCreateSpace: (name: string) => void;
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace: (name: string) => void;
+  onMoveSpace: (sourceId: string, targetId: string, where: 'before' | 'after') => void;
   onSortSpaces: () => void;
   onQuery: (query: string) => void;
   onOpenSettings: () => void;
@@ -43,6 +44,7 @@ export function SpaceRail({
   onCreateSpace,
   onSelectWorkspace,
   onCreateWorkspace,
+  onMoveSpace,
   onSortSpaces,
   onQuery,
   onOpenSettings,
@@ -53,6 +55,8 @@ export function SpaceRail({
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [workspaceMenu, setWorkspaceMenu] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; where: 'before' | 'after' } | null>(null);
   const [filtering, setFiltering] = useState(false);
   const [filter, setFilter] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -275,8 +279,30 @@ export function SpaceRail({
           <button
             key={space.id}
             type="button"
-            className={`rail-item${space.id === spaceId ? ' is-active' : ''}`}
+            draggable={!filter.trim()}
+            className={`rail-item${space.id === spaceId ? ' is-active' : ''}${
+              dragId === space.id ? ' is-dragging' : ''
+            }${dropAt?.id === space.id ? ` is-drop-${dropAt.where}` : ''}`}
             onClick={() => onSelectSpace(space.id)}
+            onDragStart={() => setDragId(space.id)}
+            onDragEnd={() => {
+              setDragId(null);
+              setDropAt(null);
+            }}
+            onDragOver={(event) => {
+              if (!dragId || dragId === space.id) return;
+              event.preventDefault();
+
+              const rect = event.currentTarget.getBoundingClientRect();
+              const where = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+              if (dropAt?.id !== space.id || dropAt.where !== where) setDropAt({ id: space.id, where });
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (dragId && dropAt) onMoveSpace(dragId, dropAt.id, dropAt.where);
+              setDragId(null);
+              setDropAt(null);
+            }}
           >
             <span
               className="space-dot"

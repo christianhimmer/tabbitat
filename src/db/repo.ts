@@ -478,6 +478,36 @@ export async function deleteLabel(id: string): Promise<void> {
   });
 }
 
+/** Mueve un espacio antes o después de otro, dentro de su mesa. */
+export async function moveSpace(
+  sourceId: string,
+  targetId: string,
+  position: 'before' | 'after',
+): Promise<void> {
+  if (sourceId === targetId) return;
+
+  await db.transaction('rw', db.spaces, async () => {
+    const source = await db.spaces.get(sourceId);
+    const target = await db.spaces.get(targetId);
+    if (!source || !target || source.workspaceId !== target.workspaceId) return;
+
+    const rows = alive(await db.spaces.where('workspaceId').equals(source.workspaceId).toArray())
+      .filter((row) => row.id !== sourceId)
+      .sort((a, b) => a.position - b.position);
+
+    const index = rows.findIndex((row) => row.id === targetId);
+    if (index === -1) return;
+
+    rows.splice(position === 'before' ? index : index + 1, 0, source);
+
+    let next = POSITION_STEP;
+    for (const row of rows) {
+      if (row.position !== next) await db.spaces.update(row.id, { position: next, ...touch() });
+      next += POSITION_STEP;
+    }
+  });
+}
+
 /** Ordena los espacios alfabéticamente. */
 export async function sortSpacesByName(): Promise<void> {
   const rows = alive(await db.spaces.toArray()).sort((a, b) =>

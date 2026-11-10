@@ -82,4 +82,46 @@ describe.skipIf(!BASE)('cliente contra un servidor real', () => {
     const cards = await listCards(localList!.id);
     expect(cards.map((card) => card.url)).toContain('https://ejemplo.com/integracion');
   });
+
+  it('sube muchos cambios por lotes sin cortarse', async () => {
+    const info = await server.info(BASE!);
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    const connection: Connection = {
+      id: 'test-lote',
+      serverUrl: BASE!,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    await syncConnection(connection);
+
+    const workspaces = (await db.workspaces.toArray()).filter(
+      (row) => row.connectionId === 'test-lote',
+    );
+    expect(workspaces.length).toBeGreaterThan(0);
+
+    // Una colección con 400 tarjetas: son varios lotes de 150.
+    const space = await createSpace('Lote', workspaces[0]!.id);
+    const list = await createList(space.id, 'Muchas');
+
+    const inputs = Array.from({ length: 400 }, (_, index) => ({
+      url: `https://ejemplo.com/pagina-${index}`,
+      title: `Página ${index}`,
+    }));
+
+    for (let index = 0; index < inputs.length; index += 100) {
+      await addCards(list.id, inputs.slice(index, index + 100));
+    }
+
+    const outcome = await syncConnection({ ...connection, cursor: 0 });
+    expect(outcome.pushed).toBeGreaterThanOrEqual(400);
+    expect(outcome.rejected).toBe(0);
+  });
 });

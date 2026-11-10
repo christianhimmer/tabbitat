@@ -151,21 +151,31 @@ export async function applyRemote(
   return applied;
 }
 
+/** Tamaño de cada envío. Un POST con miles de filas se corta por el camino. */
+const PUSH_CHUNK = 150;
+
 /** Sincroniza una conexión completa: sube lo pendiente y baja lo nuevo. */
 export async function syncConnection(connection: Connection): Promise<SyncOutcome> {
   let pushed = 0;
   let rejected = 0;
 
   const { changes, pushed: rows } = await collectLocal(connection.id);
-  if (changes.length > 0) {
+
+  // Se envía por lotes: si uno falla, los anteriores ya quedaron guardados y
+  // las filas de este lote siguen marcadas para el próximo intento.
+  for (let index = 0; index < changes.length; index += PUSH_CHUNK) {
+    const chunk = changes.slice(index, index + PUSH_CHUNK);
+    const chunkRows = rows.slice(index, index + PUSH_CHUNK);
+
     const result: PushResult = await server.push(
       connection.serverUrl,
       connection.token,
-      changes,
+      chunk,
     );
-    pushed = result.applied;
-    rejected = result.rejected;
-    if (result.applied > 0) await markPushed(rows);
+
+    pushed += result.applied;
+    rejected += result.rejected;
+    if (result.applied > 0) await markPushed(chunkRows);
   }
 
   let cursor = connection.cursor;

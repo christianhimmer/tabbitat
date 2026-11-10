@@ -25,6 +25,7 @@ import {
   moveCard,
   moveList,
   moveListToSpace,
+  moveSpace,
   renameLabel,
   renameList,
   searchCards,
@@ -148,6 +149,7 @@ export default function App() {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const syncingRef = useRef(false);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
@@ -984,6 +986,8 @@ export default function App() {
   }, [connection?.id, connection?.token]);
 
   const runSync = async (target: Connection) => {
+    if (syncingRef.current) return;
+    syncingRef.current = true;
     setSyncing(true);
     try {
       const outcome = await syncConnection(target);
@@ -998,6 +1002,7 @@ export default function App() {
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'No se pudo sincronizar');
     } finally {
+      syncingRef.current = false;
       setSyncing(false);
     }
   };
@@ -1102,6 +1107,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connectedWorkspaces.length, connectionsReady]);
 
+  // Sincronización continua: cada 8 segundos mientras haya conexión. Así lo
+  // que cambia en otro navegador aparece casi al instante (y lo mío sube).
+  useEffect(() => {
+    if (!connection) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void runSync(connection);
+    }, 8_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connection?.token]);
+
   // Sincroniza al volver a la pestaña, para no depender de un botón.
   useEffect(() => {
     if (!connection) return;
@@ -1162,6 +1178,7 @@ export default function App() {
         onOpenSettings={() => openSettings('profile')}
         onOpenWorkspace={() => openSettings('workspace')}
         onDeleteWorkspace={() => void removeWorkspace()}
+        onMoveSpace={(sourceId, targetId, where) => void moveSpace(sourceId, targetId, where)}
       />
 
       <main className="canvas">
