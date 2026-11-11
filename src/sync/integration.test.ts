@@ -222,6 +222,43 @@ describe.skipIf(!BASE)('cliente contra un servidor real', () => {
     expect(cards.map((row) => row.url)).toContain('https://ejemplo.com/recuperada');
   });
 
+  it('el perfil (nombre y color) viaja con la cuenta', async () => {
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    await server.updateProfile(BASE!, auth.token, {
+      name: 'Chakaleitor',
+      avatarColor: '#4c8bf5',
+      avatarImage: null,
+    });
+
+    // Un navegador nuevo: base vacía y conexión desde cero.
+    await db.delete();
+    await db.open();
+
+    const connection: Connection = {
+      id: 'test-perfil',
+      serverUrl: BASE!,
+      serverName: 'Test',
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    const outcome = await syncConnection(connection);
+    expect(outcome.me?.name).toBe('Chakaleitor');
+    expect(outcome.me?.avatarColor).toBe('#4c8bf5');
+    expect(outcome.me?.profileUpdatedAt).toBeGreaterThan(0);
+
+    // Y el perfil completo (con la foto) se puede pedir aparte.
+    const me = await server.me(BASE!, auth.token);
+    expect(me.user.name).toBe('Chakaleitor');
+    expect(me.user.avatar_color).toBe('#4c8bf5');
+  });
+
   it('no reintenta eternamente una fila que el servidor ya tiene mejor', async () => {
     const info = await server.info(BASE!);
     const auth = await server.login(BASE!, EMAIL, PASSWORD);

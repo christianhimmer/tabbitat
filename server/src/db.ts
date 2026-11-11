@@ -157,6 +157,12 @@ function ensureColumn(table: string, column: string, definition: string): void {
 ensureColumn('users', 'is_admin', 'integer not null default 0');
 ensureColumn('invites', 'code', 'text');
 
+// Perfil compartido: el nombre, el color y la foto viajan con la cuenta para
+// que todos los navegadores vean lo mismo (ADR-049).
+ensureColumn('users', 'avatar_color', 'text');
+ensureColumn('users', 'avatar_image', 'text');
+ensureColumn('users', 'profile_updated_at', 'integer not null default 0');
+
 /** Ajustes del servidor que el administrador puede cambiar en caliente. */
 export function getSetting(key: string, fallback: string): string {
   const row = db.prepare('select value from settings where key = ?').get(key) as

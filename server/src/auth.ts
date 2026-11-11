@@ -10,6 +10,10 @@ export interface User {
   name: string;
   created_at: number;
   is_admin: number;
+  avatar_color: string | null;
+  avatar_image: string | null;
+  /** Cuándo cambió el perfil por última vez (para no bajar la foto siempre). */
+  profile_updated_at: number;
 }
 
 export function hashPassword(password: string): string {
@@ -38,6 +42,9 @@ export function createUser(email: string, password: string, name: string, isAdmi
     name: name.trim() || email.split('@')[0] || 'Sin nombre',
     created_at: Date.now(),
     is_admin: isAdmin ? 1 : 0,
+    avatar_color: null,
+    avatar_image: null,
+    profile_updated_at: Date.now(),
   };
 
   db.prepare(
@@ -84,7 +91,8 @@ export function createSession(userId: string): string {
 export function userFromToken(token: string): User | null {
   const row = db
     .prepare(
-      `select u.id, u.email, u.name, u.created_at, u.is_admin from tokens t
+      `select u.id, u.email, u.name, u.created_at, u.is_admin,
+              u.avatar_color, u.avatar_image, u.profile_updated_at from tokens t
          join users u on u.id = t.user_id
         where t.token_hash = ? and t.expires_at > ?`,
     )

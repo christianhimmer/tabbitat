@@ -192,6 +192,60 @@ app.get('/auth/me', auth, (c) => {
   return c.json({ user, workspaces });
 });
 
+/**
+ * Cambiar el perfil. El nombre, el color y la foto viven en la cuenta, no en el
+ * navegador: así todos los equipos ven lo mismo.
+ */
+app.patch('/profile', auth, async (c) => {
+  const user = c.get('user');
+  const body = await c.req.json<{
+    name?: string;
+    avatarColor?: string | null;
+    avatarImage?: string | null;
+  }>();
+
+  const changes: string[] = [];
+  const values: unknown[] = [];
+
+  if (body.name !== undefined) {
+    const name = body.name.trim().slice(0, 60);
+    if (!name) return c.json({ error: 'El nombre no puede quedar vacío' }, 400);
+    changes.push('name = ?');
+    values.push(name);
+  }
+
+  if (body.avatarColor !== undefined) {
+    changes.push('avatar_color = ?');
+    values.push(body.avatarColor ? String(body.avatarColor).slice(0, 32) : null);
+  }
+
+  if (body.avatarImage !== undefined) {
+    // Una foto de 256 px en data URL no llega ni de lejos a este tope.
+    if (body.avatarImage && body.avatarImage.length > 400_000) {
+      return c.json({ error: 'La imagen es demasiado grande' }, 413);
+    }
+    changes.push('avatar_image = ?');
+    values.push(body.avatarImage ?? null);
+  }
+
+  if (changes.length === 0) return c.json({ user });
+
+  changes.push('profile_updated_at = ?');
+  values.push(Date.now());
+
+  db.prepare(`update users set ${changes.join(', ')} where id = ?`).run(...values, user.id);
+
+  const updated = db
+    .prepare(
+      `select id, email, name, created_at, is_admin,
+              avatar_color, avatar_image, profile_updated_at
+         from users where id = ?`,
+    )
+    .get(user.id);
+
+  return c.json({ user: updated });
+});
+
 // ---------------------------------------------------------------------------
 // Mesas de trabajo
 // ---------------------------------------------------------------------------

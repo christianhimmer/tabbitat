@@ -43,6 +43,7 @@ import {
 } from '@/db/repo';
 import { exportFileName, exportToJson } from '@/db/backup';
 import {
+  DEFAULT_PROFILE,
   loadExpandedLists,
   loadPrefs,
   loadProfile,
@@ -59,6 +60,7 @@ import { looksLikeBookmarks } from '@/db/bookmarks';
 import { importBookmarks } from '@/db/importBookmarks';
 import { db, onLocalWrite } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
+import type { ServerProfile } from '@/sync/client';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
 import { SpaceRail } from './components/SpaceRail';
@@ -178,6 +180,9 @@ export default function App() {
     avatarImage: null,
   });
   const searchRef = useRef<HTMLInputElement>(null);
+  /** Última versión conocida del perfil, para leerla desde bucles de sync. */
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const currentWindowId = useCurrentWindowId();
 
@@ -469,6 +474,15 @@ export default function App() {
         return;
       }
 
+      // Antes de crear nada: ¿el servidor ya tiene mesas? Entonces solo hay que
+      // bajar. Crear aquí una "Mesa de trabajo" nueva es lo que dejaba dos
+      // mesas iguales, una vacía (ADR-049).
+      const remote = await server.workspaces(target.serverUrl, target.token).catch(() => null);
+      if (!remote || remote.workspaces.length > 0) {
+        await runSync(target);
+        return;
+      }
+
       const created = await server.createWorkspace(target.serverUrl, target.token, 'Mi mesa de trabajo');
       await createWorkspaceFromServer(created.id, created.name, target.id);
       selectWorkspace(created.id);
@@ -535,10 +549,65 @@ export default function App() {
     setSettingsOpen(true);
   };
 
+  /**
+   * Cambiar el perfil. Se guarda aquí (caché) y se sube al servidor: el nombre,
+   * el color y la foto son de la cuenta, no de este navegador, para que al
+   * entrar desde otro equipo aparezcan igual (ADR-049).
+   */
   const changeProfile = async (changes: Partial<Profile>) => {
     const next = { ...profile, ...changes };
     setProfile(next);
     await saveProfile(next);
+
+    if (!connection) return;
+
+    try {
+      const result = await server.updateProfile(connection.serverUrl, connection.token, {
+        name: next.name,
+        avatarColor: next.avatarColor,
+        avatarImage: next.avatarImage,
+      });
+
+      const synced: Profile = {
+        name: result.user.name,
+        avatarColor: result.user.avatar_color ?? null,
+        avatarImage: result.user.avatar_image ?? null,
+        updatedAt: result.user.profile_updated_at ?? Date.now(),
+      };
+
+      setProfile(synced);
+      await saveProfile(synced);
+    } catch {
+      // Sin red: el cambio se queda en la caché y el servidor lo tendrá en la
+      // próxima edición. No se pierde nada de lo que ya había.
+    }
+  };
+
+  /**
+   * Trae el perfil del servidor si cambió.
+   *
+   * La foto no viaja en cada sincronización (pesa): solo se pide cuando el
+   * `profileUpdatedAt` del servidor es distinto del que tenemos.
+   */
+  const applyServerProfile = async (target: Connection, me: ServerProfile) => {
+    // Se pregunta al ref porque esta función vive dentro de una sincronización
+    // que puede haberse creado con un `profile` anterior.
+    if (profileRef.current.updatedAt === me.profileUpdatedAt) return;
+
+    try {
+      const result = await server.me(target.serverUrl, target.token);
+      const serverProfile: Profile = {
+        name: result.user.name,
+        avatarColor: result.user.avatar_color ?? null,
+        avatarImage: result.user.avatar_image ?? null,
+        updatedAt: result.user.profile_updated_at ?? me.profileUpdatedAt,
+      };
+
+      setProfile(serverProfile);
+      await saveProfile(serverProfile);
+    } catch {
+      // Si falla, se reintenta en la próxima vuelta.
+    }
   };
 
   const removeWorkspace = async () => {
@@ -1046,6 +1115,8 @@ export default function App() {
       await upsertConnection(next);
       setConnections(await loadConnections());
 
+      if (outcome.me) void applyServerProfile(target, outcome.me);
+
       const nothingHappened = outcome.pulled === 0 && outcome.pushed === 0 && outcome.rejected === 0;
       if (nothingHappened) {
         if (!quiet) setToast('Todo al día');
@@ -1114,6 +1185,26 @@ export default function App() {
     await upsertConnection(created);
     setConnections(await loadConnections());
     setLoginOpen(false);
+
+    // El perfil es de la cuenta, no de este navegador. Si aquí había uno propio
+    // que nunca llegó al servidor (nombre de verdad y sin versión), se sube
+    // este; si no, manda el del servidor.
+    const localProfile = await loadProfile();
+    const localIsNewer = !localProfile.updatedAt && localProfile.name !== DEFAULT_PROFILE.name;
+
+    if (!localIsNewer) {
+      const fromServer: Profile = {
+        name: auth.user.name,
+        avatarColor: auth.user.avatar_color ?? null,
+        avatarImage: auth.user.avatar_image ?? null,
+        updatedAt: auth.user.profile_updated_at ?? Date.now(),
+      };
+      setProfile(fromServer);
+      await saveProfile(fromServer);
+    } else {
+      await changeProfile(localProfile);
+    }
+
     setToast(`Conectado a ${info.name}`);
     await runSync(created);
 

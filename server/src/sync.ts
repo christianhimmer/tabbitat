@@ -86,9 +86,25 @@ export function workspaceOf(entity: EntityKind, data: Record<string, unknown>): 
   return spaceId ? workspaceOfSpace(spaceId) : null;
 }
 
+/** Perfil del usuario, sin la foto: se baja aparte, solo cuando cambia. */
+export function profileOf(userId: string) {
+  return db
+    .prepare(
+      `select id, name, avatar_color as avatarColor,
+              profile_updated_at as profileUpdatedAt
+         from users where id = ?`,
+    )
+    .get(userId) as
+    | { id: string; name: string; avatarColor: string | null; profileUpdatedAt: number }
+    | undefined;
+}
+
 export function pullChanges(userId: string, cursor: number, limit: number) {
+  const me = profileOf(userId);
   const workspaceIds = workspaceIdsOf(userId);
-  if (workspaceIds.length === 0) return { cursor: currentSeq(), changes: [] as Change[] };
+  if (workspaceIds.length === 0) {
+    return { cursor: currentSeq(), changes: [] as Change[], me };
+  }
 
   const inWorkspaces = workspaceIds.map(() => '?').join(',');
   const changes: Change[] = [];
@@ -155,7 +171,7 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
   );
 
   const exhausted = changes.length < limit;
-  return { cursor: exhausted ? Math.max(maxSeq, cursor) : maxSeq, changes };
+  return { cursor: exhausted ? Math.max(maxSeq, cursor) : maxSeq, changes, me };
 }
 
 export interface PushResult {

@@ -88,6 +88,11 @@ export interface Profile {
   avatarColor: string | null;
   /** Foto como data URL (256 px máx), o null. */
   avatarImage: string | null;
+  /**
+   * Versión del perfil según el servidor. Si falta, este perfil solo existe en
+   * este navegador y es él el que hay que subir.
+   */
+  updatedAt?: number;
 }
 
 const PROFILE_KEY = 'ui.profile';
@@ -104,6 +109,7 @@ export async function loadProfile(): Promise<Profile> {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : DEFAULT_PROFILE.name,
     avatarColor: typeof raw.avatarColor === 'string' ? raw.avatarColor : null,
     avatarImage: typeof raw.avatarImage === 'string' ? raw.avatarImage : null,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : undefined,
   };
 }
 

@@ -13,7 +13,7 @@
 
 import { db } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
-import { server, type ServerChange, type PushResult } from './client';
+import { server, type ServerChange, type PushResult, type ServerProfile } from './client';
 import {
   cardToServer,
   changeToLocal,
@@ -31,6 +31,8 @@ export interface SyncOutcome {
   cursor: number;
   /** Motivo del último rechazo, para poder explicarlo en la interfaz. */
   reason?: string;
+  /** Perfil del usuario según el servidor (sin la foto). */
+  me?: ServerProfile;
 }
 
 interface PushedRow {
@@ -265,10 +267,12 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
 
   let cursor = connection.cursor;
   let pulled = 0;
+  let me: ServerProfile | undefined;
 
   // Varias páginas, con tope por si el servidor devolviera siempre lo mismo.
   for (let page = 0; page < 20; page += 1) {
     const result = await server.pull(connection.serverUrl, connection.token, cursor);
+    me = result.me ?? me;
     if (result.changes.length === 0) {
       cursor = result.cursor;
       break;
@@ -280,7 +284,7 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
     cursor = result.cursor;
   }
 
-  return { pushed, rejected, pulled, cursor, reason };
+  return { pushed, rejected, pulled, cursor, reason, me };
 }
 
 /** ¿Hay algo pendiente de subir en esta conexión? */

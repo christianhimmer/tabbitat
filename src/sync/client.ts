@@ -15,6 +15,17 @@ export interface ServerUser {
   id: string;
   email: string;
   name: string;
+  avatar_color?: string | null;
+  avatar_image?: string | null;
+  profile_updated_at?: number;
+}
+
+/** Perfil tal como viaja en cada bajada: sin la foto, que pesa. */
+export interface ServerProfile {
+  id: string;
+  name: string;
+  avatarColor: string | null;
+  profileUpdatedAt: number;
 }
 
 export interface LoginResult {
@@ -45,6 +56,8 @@ export interface ServerChange {
 export interface PullResult {
   cursor: number;
   changes: ServerChange[];
+  /** Perfil del usuario en el servidor (sin la foto). */
+  me?: ServerProfile;
 }
 
 export interface PushResult {
@@ -175,6 +188,16 @@ export const server = {
 
   revokeInvite: (url: string, token: string, code: string) =>
     request<{ ok: true }>(url, `/invites/${code}`, { method: 'DELETE' }, token),
+
+  updateProfile: (
+    url: string,
+    token: string,
+    changes: { name?: string; avatarColor?: string | null; avatarImage?: string | null },
+  ) =>
+    request<{ user: ServerUser }>(url, '/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    }, token),
 
   pull: (url: string, token: string, cursor: number) =>
     request<PullResult>(url, `/sync/pull?cursor=${cursor}`, {}, token),
