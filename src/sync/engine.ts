@@ -192,8 +192,15 @@ async function pushAll(
     rejected += result.rejected;
     reason = result.details?.find((item) => !item.ok)?.reason ?? reason;
 
+    // `older` también cuenta como resuelto: el servidor ya tiene esa versión o
+    // una más nueva y el pull traerá la suya. Si no se marcara, la fila se
+    // reintentaría en cada vuelta para siempre.
     const accepted = result.details
-      ? new Set(result.details.filter((item) => item.ok).map((item) => `${item.entity}:${item.id}`))
+      ? new Set(
+          result.details
+            .filter((item) => item.ok || item.reason === 'older')
+            .map((item) => `${item.entity}:${item.id}`),
+        )
       : undefined;
 
     if (result.applied > 0) await markPushed(chunkRows, accepted);

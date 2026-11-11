@@ -221,4 +221,46 @@ describe.skipIf(!BASE)('cliente contra un servidor real', () => {
     const cards = await listCards(list.id);
     expect(cards.map((row) => row.url)).toContain('https://ejemplo.com/recuperada');
   });
+
+  it('no reintenta eternamente una fila que el servidor ya tiene mejor', async () => {
+    const info = await server.info(BASE!);
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    const connection: Connection = {
+      id: 'test-vieja',
+      serverUrl: BASE!,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    await syncConnection(connection);
+    const [workspace] = (await db.workspaces.toArray()).filter(
+      (row) => row.connectionId === 'test-vieja',
+    );
+    const space = await createSpace('Espacio viejo', workspace!.id);
+    const list = await createList(space.id, 'Colección vieja');
+    await addCards(list.id, [{ url: 'https://ejemplo.com/vieja', title: 'Vieja' }]);
+
+    await syncConnection(connection);
+
+    // La misma fila vuelve a marcarse pendiente sin cambiar de versión: el
+    // servidor la rechaza por "más vieja" (o igual) y no debe reintentarse.
+    const [card] = await listCards(list.id);
+    await db.cards.update(card!.id, { dirty: true });
+
+    const second = await syncConnection(connection);
+    expect(second.reason).toBe('older');
+
+    const local = await db.cards.get(card!.id);
+    expect(local?.dirty).toBe(false);
+
+    const third = await syncConnection(connection);
+    expect(third.pushed).toBe(0);
+  });
 });
