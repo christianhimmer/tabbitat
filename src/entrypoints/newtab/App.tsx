@@ -1271,6 +1271,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connectedWorkspaces.length, connectionsReady]);
 
+  // Si este navegador tiene un perfil que nunca llegó al servidor (nombre de
+  // verdad y sin versión), se sube al arrancar. Sin esto, quien ya estaba
+  // conectado antes de que el perfil se guardara en la cuenta no lo subiría
+  // nunca, y los demás seguirían viendo "Invitado".
+  useEffect(() => {
+    if (!connection || !connectionsReady) return;
+    if (profile.updatedAt || profile.name === DEFAULT_PROFILE.name) return;
+    void changeProfile(profile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connectionsReady, profile.updatedAt, profile.name]);
+
   // Lo que se guarda aquí sube enseguida: la sincronización se dispara al
   // escribir, no al reloj (ADR-047). Un respiro de 700 ms agrupa ráfagas
   // (arrastrar diez pestañas = un solo envío).
