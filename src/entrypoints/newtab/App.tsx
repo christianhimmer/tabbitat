@@ -161,6 +161,7 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const syncingRef = useRef(false);
+  const ensuringRef = useRef(false);
   /** Último aviso mostrado por una sincronización de fondo y cuándo. */
   const lastNoticeRef = useRef<{ message: string; at: number } | null>(null);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
@@ -447,8 +448,8 @@ export default function App() {
    * puede quedarse sin nada que mostrar y sin forma de crear desde la app.
    */
   const ensureServerWorkspace = async (target: Connection) => {
-    if (syncing) return;
-    setSyncing(true);
+    if (ensuringRef.current) return;
+    ensuringRef.current = true;
     try {
       const existing = await listWorkspaces();
       if (existing.some((item) => item.connectionId === target.id && item.deletedAt === null)) return;
@@ -470,7 +471,7 @@ export default function App() {
     } catch {
       // Si falla, el usuario puede crearla a mano.
     } finally {
-      setSyncing(false);
+      ensuringRef.current = false;
     }
   };
 
