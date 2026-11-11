@@ -14,7 +14,6 @@ interface Props {
   invites: Invite[];
   syncing: boolean;
   onConnect: () => void;
-  onSync: () => void;
   onDisconnect: () => void;
   onToggleRegistration: (open: boolean) => void;
   onLoadInvites: (workspaceId: string) => void;
@@ -34,7 +33,6 @@ export function ServerSection({
   invites,
   syncing,
   onConnect,
-  onSync,
   onDisconnect,
   onToggleRegistration,
   onLoadInvites,
@@ -107,11 +105,14 @@ export function ServerSection({
       <div className="settings-row">
         <div className="settings-row-text">
           <strong>Sincronización</strong>
-          <span>Última: {updated} · cursor {connection.cursor}</span>
+          <span>
+            Automática · última vez: {updated}
+          </span>
         </div>
-        <button type="button" className="button" onClick={onSync} disabled={syncing}>
-          {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
-        </button>
+        <span className={`sync-state${syncing ? ' is-busy' : ''}`}>
+          <span className="sync-dot" aria-hidden="true" />
+          {syncing ? 'Sincronizando' : 'Al día'}
+        </span>
       </div>
 
       <div className="settings-row">

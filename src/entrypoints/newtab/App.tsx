@@ -57,7 +57,7 @@ import {
 import { importAnyFile } from '@/db/toby';
 import { looksLikeBookmarks } from '@/db/bookmarks';
 import { importBookmarks } from '@/db/importBookmarks';
-import { db } from '@/db/db';
+import { db, onLocalWrite } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
@@ -162,6 +162,10 @@ export default function App() {
   const [syncing, setSyncing] = useState(false);
   const syncingRef = useRef(false);
   const ensuringRef = useRef(false);
+  /** Silencia el aviso de escritura mientras la propia sincronización escribe. */
+  const suppressWritesRef = useRef(false);
+  /** Hubo escrituras durante una sincronización: hay que repetirla. */
+  const pendingSyncRef = useRef(false);
   /** Último aviso mostrado por una sincronización de fondo y cuándo. */
   const lastNoticeRef = useRef<{ message: string; at: number } | null>(null);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
@@ -1014,7 +1018,10 @@ export default function App() {
    * aviso cada 8 segundos, pero sí avisa (una sola vez) si algo falla.
    */
   const runSync = async (target: Connection, quiet = false) => {
-    if (syncingRef.current) return;
+    if (syncingRef.current) {
+      pendingSyncRef.current = true;
+      return;
+    }
     syncingRef.current = true;
     setSyncing(true);
 
@@ -1032,6 +1039,7 @@ export default function App() {
     };
 
     try {
+      suppressWritesRef.current = true;
       const outcome = await syncConnection(target);
       const next: Connection = { ...target, cursor: outcome.cursor, lastSyncAt: Date.now() };
       await upsertConnection(next);
@@ -1051,8 +1059,16 @@ export default function App() {
     } catch (error) {
       notice(error instanceof Error ? error.message : 'No se pudo sincronizar');
     } finally {
+      suppressWritesRef.current = false;
       syncingRef.current = false;
       setSyncing(false);
+
+      // Si se guardó algo mientras sincronizaba, se repite: sin esto ese
+      // cambio esperaría al siguiente latido.
+      if (pendingSyncRef.current) {
+        pendingSyncRef.current = false;
+        window.setTimeout(() => void runSync(target, true), 600);
+      }
     }
   };
 
@@ -1163,25 +1179,61 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connectedWorkspaces.length, connectionsReady]);
 
-  // Sincronización continua: cada 8 segundos mientras haya conexión. Así lo
-  // que cambia en otro navegador aparece casi al instante (y lo mío sube).
+  // Lo que se guarda aquí sube enseguida: la sincronización se dispara al
+  // escribir, no al reloj (ADR-047). Un respiro de 700 ms agrupa ráfagas
+  // (arrastrar diez pestañas = un solo envío).
+  useEffect(() => {
+    if (!connection) return;
+
+    let timer: number | undefined;
+
+    const unsubscribe = onLocalWrite(() => {
+      // Las escrituras de la propia sincronización no cuentan.
+      if (suppressWritesRef.current) {
+        pendingSyncRef.current = true;
+        return;
+      }
+
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void runSync(connection, true);
+      }, 700);
+    });
+
+    return () => {
+      unsubscribe();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connection?.token]);
+
+  // Latido lento: cada 30 s, solo con la pestaña a la vista. Sirve para lo que
+  // llega de otros navegadores, que no puede avisar por su cuenta.
   useEffect(() => {
     if (!connection) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void runSync(connection, true);
-    }, 8_000);
+    }, 30_000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.token]);
 
-  // Sincroniza al volver a la pestaña, para no depender de un botón.
+  // Al volver a la pestaña se sincroniza al momento: lo que cambió en otro
+  // navegador aparece sin esperar al latido.
   useEffect(() => {
     if (!connection) return;
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') void runSync(connection, true);
     };
+
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.cursor]);
 
@@ -1564,9 +1616,6 @@ export default function App() {
             onConnect: () => {
               setSettingsOpen(false);
               setLoginOpen(true);
-            },
-            onSync: () => {
-              if (connection) void runSync(connection);
             },
             onDisconnect: () => void disconnect(),
             onToggleRegistration: (open) => void toggleRegistration(open),

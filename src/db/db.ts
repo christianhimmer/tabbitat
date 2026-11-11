@@ -82,4 +82,59 @@ class TabbitatDB extends Dexie {
 
 export const db = new TabbitatDB();
 
+// ---------------------------------------------------------------------------
+// Aviso de escritura
+//
+// La sincronización no espera al reloj: se dispara cuando algo cambia de
+// verdad. Se engancha en la capa `dbcore` para cubrir todas las escrituras
+// (una sola vez, sea cual sea el repositorio que la haga).
+// ---------------------------------------------------------------------------
+
+const writeListeners = new Set<() => void>();
+let middlewareInstalled = false;
+
+function installWriteMiddleware(): void {
+  if (middlewareInstalled) return;
+  middlewareInstalled = true;
+
+  db.use({
+    stack: 'dbcore',
+    name: 'tabbitat-aviso-escritura',
+    create: (down) => ({
+      ...down,
+      table: (name: string) => {
+        const table = down.table(name);
+
+        return {
+          ...table,
+          mutate: (request) => {
+            const result = table.mutate(request);
+            // El aviso va después de escribir; si falla la escritura, no hay
+            // nada que sincronizar.
+            void Promise.resolve(result).then(
+              () => {
+                for (const listener of writeListeners) listener();
+              },
+              () => undefined,
+            );
+            return result;
+          },
+        };
+      },
+    }),
+  });
+}
+
+/** Avisa cada vez que se escribe en la base local. Devuelve la baja. */
+export function onLocalWrite(listener: () => void): () => void {
+  writeListeners.add(listener);
+  return () => {
+    writeListeners.delete(listener);
+  };
+}
+
+// Se instala al cargar el módulo: Dexie solo tiene en cuenta el middleware que
+// ya existe antes de abrir la base.
+installWriteMiddleware();
+
 export type { TabbitatDB };
