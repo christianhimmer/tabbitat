@@ -51,6 +51,13 @@ export interface PushResult {
   cursor: number;
   applied: number;
   rejected: number;
+  /** Detalle por fila: solo lo aceptado se marca como sincronizado. */
+  details?: Array<{
+    entity: string;
+    id: string;
+    ok: boolean;
+    reason?: string;
+  }>;
 }
 
 /** Quita la barra final y valida el esquema. */
@@ -124,6 +131,18 @@ export const server = {
 
   me: (url: string, token: string) =>
     request<{ user: ServerUser; workspaces: Array<Record<string, unknown>> }>(url, '/auth/me', {}, token),
+
+  /**
+   * Mesas que el servidor conoce para este usuario. Con `all` incluye las
+   * borradas, que sirven para no resucitarlas desde la caché local.
+   */
+  workspaces: (url: string, token: string, all = false) =>
+    request<{ workspaces: Array<{ id: string; name: string; deleted_at?: number | null }> }>(
+      url,
+      `/workspaces${all ? '?all=1' : ''}`,
+      {},
+      token,
+    ),
 
   settings: (url: string, token: string) => request<ServerSettings>(url, '/settings', {}, token),
 

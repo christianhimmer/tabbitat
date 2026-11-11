@@ -11,6 +11,7 @@
  * misma tarjeta en el mismo segundo no existe en la práctica.
  */
 
+import { randomUUID } from 'node:crypto';
 import { db, currentSeq, nextSeq } from './db.js';
 
 export type EntityKind = 'workspace' | 'space' | 'list' | 'card' | 'label';
@@ -161,34 +162,67 @@ export interface PushResult {
   cursor: number;
   applied: number;
   rejected: number;
+  /** Qué pasó con cada fila, para que el cliente sepa qué reintentar. */
+  details: PushRecord[];
+}
+
+export interface PushRecord {
+  entity: EntityKind;
+  id: string;
+  ok: boolean;
+  /** Motivo del rechazo, en clave para que el cliente lo traduzca. */
+  reason?: 'no-access' | 'viewer' | 'missing-id' | 'older' | 'unknown-entity' | 'error';
 }
 
 export function pushChanges(userId: string, incoming: Change[]): PushResult {
   let applied = 0;
   let rejected = 0;
+  const details: PushRecord[] = [];
 
   const ordered = [...incoming].sort((a, b) => ORDER.indexOf(a.entity) - ORDER.indexOf(b.entity));
 
   const run = db.transaction(() => {
     for (const change of ordered) {
+      const id = String(change.data?.id ?? '');
+      const record = (ok: boolean, reason?: PushRecord['reason']) => {
+        details.push({ entity: change.entity, id, ok, reason });
+        if (ok) applied += 1;
+        else rejected += 1;
+      };
+
       const table = TABLES[change.entity];
       const columns = COLUMNS[change.entity];
       if (!table || !columns) {
-        rejected += 1;
+        record(false, 'unknown-entity');
         continue;
       }
 
-      const workspaceId = workspaceOf(change.entity, change.data);
-      const role = workspaceId ? roleIn(workspaceId, userId) : null;
-
-      if (!role || role === 'viewer') {
-        rejected += 1;
-        continue;
-      }
-
-      const id = String(change.data.id ?? '');
       if (!id) {
-        rejected += 1;
+        record(false, 'missing-id');
+        continue;
+      }
+
+      const role = roleIn(workspaceOf(change.entity, change.data) ?? '', userId);
+
+      // Una mesa que aún no existe se puede crear desde el cliente: es suya.
+      // Sin esto, un cliente con datos locales y un servidor vacío no puede
+      // subir nada, porque ninguna fila hija pasa el control de permisos.
+      if (!role && change.entity === 'workspace' && !workspaceExists(id)) {
+        // SQLite valida las columnas NOT NULL antes de resolver el conflicto,
+        // así que esta fila no se puede volver a insertar después: se da por
+        // aplicada aquí mismo.
+        claimWorkspace(id, change.data, userId);
+        record(true);
+        continue;
+      }
+
+      if (!role) {
+        record(false, 'no-access');
+        continue;
+      }
+
+      if (role === 'viewer') {
+        record(false, 'viewer');
         continue;
       }
 
@@ -207,28 +241,60 @@ export function pushChanges(userId: string, incoming: Change[]): PushResult {
           incomingUpdated > existing.updated_at ||
           (incomingUpdated === existing.updated_at && incomingRev > existing.rev);
         if (!wins) {
-          rejected += 1;
+          record(false, 'older');
           continue;
         }
       }
 
-      const values = columns.map((column) => normalize(column, change.data[column]));
-      const seq = nextSeq();
+      try {
+        const values = columns.map((column) => normalize(column, change.data[column]));
+        const seq = nextSeq();
 
-      db.prepare(
-        `insert into ${table} (${columns.join(', ')}, server_seq)
-         values (${columns.map(() => '?').join(', ')}, ?)
-         on conflict(id) do update set
-           ${columns.map((column) => `${column} = excluded.${column}`).join(', ')},
-           server_seq = excluded.server_seq`,
-      ).run(...values, seq);
+        db.prepare(
+          `insert into ${table} (${columns.join(', ')}, server_seq)
+           values (${columns.map(() => '?').join(', ')}, ?)
+           on conflict(id) do update set
+             ${columns.map((column) => `${column} = excluded.${column}`).join(', ')},
+             server_seq = excluded.server_seq`,
+        ).run(...values, seq);
 
-      applied += 1;
+        record(true);
+      } catch (error) {
+        // Una fila rota (por ejemplo, una relación inexistente) no debe tumbar
+        // el lote entero: se rechaza y las demás siguen.
+        if (process.env.TABBITAT_DEBUG) console.error('[push]', change.entity, id, error);
+        record(false, 'error');
+      }
     }
   });
 
   run();
-  return { cursor: currentSeq(), applied, rejected };
+  return { cursor: currentSeq(), applied, rejected, details };
+}
+
+function workspaceExists(id: string): boolean {
+  return Boolean(db.prepare('select 1 from workspaces where id = ?').get(id));
+}
+
+/** Registra una mesa creada desde un cliente y deja a esa persona como dueña. */
+function claimWorkspace(id: string, data: Record<string, unknown>, userId: string): void {
+  const now = Date.now();
+  db.prepare(
+    `insert into workspaces (id, name, owner_id, position, created_at, updated_at, rev, server_seq)
+     values (?, ?, ?, ?, ?, ?, ?, (select coalesce(max(server_seq),0)+1 from workspaces))`,
+  ).run(
+    id,
+    String(data.name ?? 'Mesa'),
+    userId,
+    Number(data.position ?? now),
+    Number(data.created_at ?? now),
+    Number(data.updated_at ?? now),
+    String(data.rev ?? randomUUID()),
+  );
+
+  db.prepare(
+    'insert or ignore into memberships (workspace_id, user_id, role, created_at) values (?, ?, ?, ?)',
+  ).run(id, userId, 'owner', now);
 }
 
 function normalize(column: string, value: unknown): unknown {

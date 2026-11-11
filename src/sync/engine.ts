@@ -29,9 +29,12 @@ export interface SyncOutcome {
   rejected: number;
   pulled: number;
   cursor: number;
+  /** Motivo del último rechazo, para poder explicarlo en la interfaz. */
+  reason?: string;
 }
 
 interface PushedRow {
+  entity: ServerChange['entity'];
   table: string;
   id: string;
   rev: string;
@@ -66,7 +69,7 @@ export async function collectLocal(connectionId: string): Promise<{
     for (const row of rows) {
       if (row.dirty !== true) continue;
       changes.push({ entity, data: toServer(row) });
-      pushed.push({ table, id: row.id, rev: row.rev });
+      pushed.push({ entity, table, id: row.id, rev: row.rev });
     }
   };
 
@@ -80,8 +83,15 @@ export async function collectLocal(connectionId: string): Promise<{
   return { changes, pushed };
 }
 
-/** Marca como sincronizadas solo las filas cuya `rev` no cambió mientras tanto. */
-export async function markPushed(pushed: PushedRow[]): Promise<void> {
+/**
+ * Marca como sincronizadas las filas que el servidor aceptó, y solo esas.
+ *
+ * Antes se marcaba el lote entero cuando el servidor aceptaba alguna fila; si
+ * una se rechazaba (por ejemplo una tarjeta cuyo permiso no cuadraba), perdía
+ * el aviso de "pendiente" y no se volvía a intentar nunca. Con el detalle por
+ * fila eso ya no pasa.
+ */
+export async function markPushed(pushed: PushedRow[], accepted?: Set<string>): Promise<void> {
   await db.transaction(
     'rw',
     db.workspaces,
@@ -91,6 +101,8 @@ export async function markPushed(pushed: PushedRow[]): Promise<void> {
     db.labels,
     async () => {
       for (const item of pushed) {
+        if (accepted && !accepted.has(`${item.entity}:${item.id}`)) continue;
+
         const table = (db as unknown as Record<string, { get: (id: string) => Promise<unknown>; update: (id: string, changes: object) => Promise<unknown> }>)[
           item.table
         ];
@@ -154,12 +166,15 @@ export async function applyRemote(
 /** Tamaño de cada envío. Un POST con miles de filas se corta por el camino. */
 const PUSH_CHUNK = 150;
 
-/** Sincroniza una conexión completa: sube lo pendiente y baja lo nuevo. */
-export async function syncConnection(connection: Connection): Promise<SyncOutcome> {
+/** Sube todo lo pendiente. Devuelve cuántas filas entraron y cuántas no. */
+async function pushAll(
+  connection: Connection,
+): Promise<{ pushed: number; rejected: number; reason?: string }> {
+  const { changes, pushed: rows } = await collectLocal(connection.id);
+
   let pushed = 0;
   let rejected = 0;
-
-  const { changes, pushed: rows } = await collectLocal(connection.id);
+  let reason: string | undefined;
 
   // Se envía por lotes: si uno falla, los anteriores ya quedaron guardados y
   // las filas de este lote siguen marcadas para el próximo intento.
@@ -175,7 +190,70 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
 
     pushed += result.applied;
     rejected += result.rejected;
-    if (result.applied > 0) await markPushed(chunkRows);
+    reason = result.details?.find((item) => !item.ok)?.reason ?? reason;
+
+    const accepted = result.details
+      ? new Set(result.details.filter((item) => item.ok).map((item) => `${item.entity}:${item.id}`))
+      : undefined;
+
+    if (result.applied > 0) await markPushed(chunkRows, accepted);
+  }
+
+  return { pushed, rejected, reason };
+}
+
+/**
+ * Marca para subir las mesas que existen en este navegador pero no en el
+ * servidor.
+ *
+ * Ocurre cuando el servidor se vació o se recreó sin la base de datos: el
+ * cliente conserva sus mesas en la caché, no las considera pendientes (ya se
+ * subieron en su día) y, como el servidor no las tiene, rechaza todo lo que
+ * cuelga de ellas. Con esto la mesa se vuelve a crear y el resto entra.
+ */
+export async function reconcileWorkspaces(connection: Connection): Promise<number> {
+  // Se piden también las borradas: una mesa eliminada en otro navegador no
+  // debe volver a crearse aquí, solo desaparecer cuando llegue el cambio.
+  const remote = await server.workspaces(connection.serverUrl, connection.token, true);
+  const known = new Set(remote.workspaces.map((row) => row.id));
+
+  const local = (await db.workspaces.toArray()).filter(
+    (row) => row.connectionId === connection.id && row.deletedAt === null && !known.has(row.id),
+  );
+
+  for (const workspace of local) {
+    await db.workspaces.update(workspace.id, { dirty: true });
+
+    // Si el servidor no tiene la mesa, tampoco tiene nada de dentro: se marca
+    // todo para subir, aunque aquí ya constara como sincronizado.
+    const spaces = (await db.spaces.toArray()).filter((row) => row.workspaceId === workspace.id);
+    for (const space of spaces) {
+      await db.spaces.update(space.id, { dirty: true });
+
+      const lists = (await db.lists.toArray()).filter((row) => row.spaceId === space.id);
+      const cards = (await db.cards.toArray()).filter((row) => row.spaceId === space.id);
+      const labels = (await db.labels.toArray()).filter((row) => row.spaceId === space.id);
+
+      for (const row of lists) await db.lists.update(row.id, { dirty: true });
+      for (const row of cards) await db.cards.update(row.id, { dirty: true });
+      for (const row of labels) await db.labels.update(row.id, { dirty: true });
+    }
+  }
+
+  return local.length;
+}
+
+/** Sincroniza una conexión completa: sube lo pendiente y baja lo nuevo. */
+export async function syncConnection(connection: Connection): Promise<SyncOutcome> {
+  // Antes de subir nada: si el servidor no conoce alguna mesa de este
+  // navegador, se marca para crearla (con todo lo que tiene dentro).
+  const claimed = await reconcileWorkspaces(connection).catch(() => 0);
+
+  const { pushed, rejected, reason } = await pushAll(connection);
+
+  if (claimed > 0 && pushed === 0) {
+    // La mesa no se pudo subir: no insistas con el resto en cada vuelta.
+    return { pushed, rejected, pulled: 0, cursor: connection.cursor, reason };
   }
 
   let cursor = connection.cursor;
@@ -195,7 +273,7 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
     cursor = result.cursor;
   }
 
-  return { pushed, rejected, pulled, cursor };
+  return { pushed, rejected, pulled, cursor, reason };
 }
 
 /** ¿Hay algo pendiente de subir en esta conexión? */

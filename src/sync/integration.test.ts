@@ -12,7 +12,16 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '@/db/db';
-import { addCards, createList, createSpace, listCards, listLists, listSpaces } from '@/db/repo';
+import {
+  addCards,
+  createList,
+  createSpace,
+  createWorkspaceFromServer,
+  listCards,
+  listLists,
+  listSpaces,
+  listWorkspaces,
+} from '@/db/repo';
 import { server } from './client';
 import { syncConnection } from './engine';
 import type { Connection } from './connections';
@@ -123,5 +132,93 @@ describe.skipIf(!BASE)('cliente contra un servidor real', () => {
     const outcome = await syncConnection({ ...connection, cursor: 0 });
     expect(outcome.pushed).toBeGreaterThanOrEqual(400);
     expect(outcome.rejected).toBe(0);
+  });
+
+  it('se recupera si el servidor no tiene la mesa que existe en local', async () => {
+    const info = await server.info(BASE!);
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    const connection: Connection = {
+      id: 'test-huerfana',
+      serverUrl: BASE!,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    // Mesa que vive solo en este navegador: el servidor no la conoce (es el
+    // caso del servidor vaciado o recreado sin la base de datos).
+    const orphanId = 'mesa-solo-local-0001';
+    await createWorkspaceFromServer(orphanId, 'Mesa huérfana', connection.id);
+
+    const space = await createSpace('Espacio huérfano', orphanId);
+    const list = await createList(space.id, 'Colección huérfana');
+    await addCards(list.id, [{ url: 'https://ejemplo.com/huerfana', title: 'Huérfana' }]);
+
+    // Todas las filas están pendientes y la mesa no existe en el servidor.
+    const outcome = await syncConnection(connection);
+
+    expect(outcome.rejected, `motivo: ${outcome.reason}`).toBe(0);
+    expect(outcome.pushed).toBeGreaterThanOrEqual(4);
+
+    // El servidor ya la conoce y la baja: la mesa local queda confirmada.
+    const remote = await server.workspaces(BASE!, auth.token);
+    expect(remote.workspaces.map((row) => row.id)).toContain(orphanId);
+
+    const local = await listWorkspaces();
+    expect(local.find((row) => row.id === orphanId)?.dirty).toBe(false);
+
+    const again = await syncConnection({ ...connection, cursor: 0 });
+    expect(again.rejected).toBe(0);
+  });
+
+  it('vuelve a subir una mesa entera aunque ya se diera por sincronizada', async () => {
+    const info = await server.info(BASE!);
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    const connection: Connection = {
+      id: 'test-recuperar',
+      serverUrl: BASE!,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    // Mesa con datos que ya constan como sincronizados (el caso típico: se
+    // vació el servidor y aquí todo está marcado como enviado).
+    const orphanId = 'mesa-solo-local-0002';
+    await createWorkspaceFromServer(orphanId, 'Mesa recuperada', connection.id);
+    const space = await createSpace('Espacio recuperado', orphanId);
+    const list = await createList(space.id, 'Colección recuperada');
+    await addCards(list.id, [{ url: 'https://ejemplo.com/recuperada', title: 'Recuperada' }]);
+
+    await db.workspaces.update(orphanId, { dirty: false });
+    await db.spaces.update(space.id, { dirty: false });
+    await db.lists.update(list.id, { dirty: false });
+    const [card] = await listCards(list.id);
+    await db.cards.update(card!.id, { dirty: false });
+
+    const outcome = await syncConnection(connection);
+    expect(outcome.rejected, `motivo: ${outcome.reason}`).toBe(0);
+    expect(outcome.pushed).toBeGreaterThanOrEqual(4);
+
+    // El servidor ya tiene la tarjeta: se comprueba desde un cliente limpio.
+    await db.delete();
+    await db.open();
+    const restored = await syncConnection(connection);
+    expect(restored.pulled).toBeGreaterThan(0);
+
+    const cards = await listCards(list.id);
+    expect(cards.map((row) => row.url)).toContain('https://ejemplo.com/recuperada');
   });
 });

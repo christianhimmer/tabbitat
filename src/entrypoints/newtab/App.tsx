@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { browser } from 'wxt/browser';
 import {
   addCards,
+  adoptWorkspaces,
   cardsByList,
   createList,
   createSession,
@@ -87,6 +88,16 @@ const EMPTY_CARDS: Card[] = [];
 const EMPTY_GROUPED: Record<string, Card[]> = {};
 const EMPTY_SPACES: Space[] = [];
 const EMPTY_WORKSPACES: Workspace[] = [];
+/** Cómo se explica en pantalla un rechazo del servidor. */
+const REJECT_HINTS: Record<string, string> = {
+  older: 'ya estaban al día',
+  'no-access': 'sin permiso',
+  viewer: 'solo lectura',
+  'missing-id': 'sin identificador',
+  'unknown-entity': 'de tipo desconocido',
+  error: 'con datos incompletos',
+};
+
 const EMPTY_LABELS: Label[] = [];
 
 /** Pide permiso solo para el dominio del servidor que el usuario eligió. */
@@ -150,6 +161,8 @@ export default function App() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const syncingRef = useRef(false);
+  /** Último aviso mostrado por una sincronización de fondo y cuándo. */
+  const lastNoticeRef = useRef<{ message: string; at: number } | null>(null);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
@@ -439,6 +452,16 @@ export default function App() {
     try {
       const existing = await listWorkspaces();
       if (existing.some((item) => item.connectionId === target.id && item.deletedAt === null)) return;
+
+      // Mesas de una conexión anterior (mismo navegador, mismo servidor): se
+      // adoptan en vez de crear una mesa vacía al lado.
+      const orphans = existing.filter((item) => item.deletedAt === null);
+      if (orphans.length > 0) {
+        await adoptWorkspaces(target.id);
+        selectWorkspace(orphans[0]!.id);
+        await runSync(target);
+        return;
+      }
 
       const created = await server.createWorkspace(target.serverUrl, target.token, 'Mi mesa de trabajo');
       await createWorkspaceFromServer(created.id, created.name, target.id);
@@ -985,22 +1008,47 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.token]);
 
-  const runSync = async (target: Connection) => {
+  /**
+   * Sincroniza. `quiet` es para la sincronización de fondo: no molesta con un
+   * aviso cada 8 segundos, pero sí avisa (una sola vez) si algo falla.
+   */
+  const runSync = async (target: Connection, quiet = false) => {
     if (syncingRef.current) return;
     syncingRef.current = true;
     setSyncing(true);
+
+    const notice = (message: string) => {
+      if (!quiet) {
+        setToast(message);
+        return;
+      }
+
+      // De fondo solo se avisa de un problema, y no en bucle.
+      const last = lastNoticeRef.current;
+      if (last && last.message === message && Date.now() - last.at < 60_000) return;
+      lastNoticeRef.current = { message, at: Date.now() };
+      setToast(message);
+    };
+
     try {
       const outcome = await syncConnection(target);
       const next: Connection = { ...target, cursor: outcome.cursor, lastSyncAt: Date.now() };
       await upsertConnection(next);
       setConnections(await loadConnections());
-      setToast(
-        `Sincronizado · ${outcome.pulled} recibidas · ${outcome.pushed} enviadas${
-          outcome.rejected > 0 ? ` · ${outcome.rejected} rechazadas` : ''
-        }`,
-      );
+
+      const nothingHappened = outcome.pulled === 0 && outcome.pushed === 0 && outcome.rejected === 0;
+      if (nothingHappened) {
+        if (!quiet) setToast('Todo al día');
+        return;
+      }
+
+      const parts = [`${outcome.pulled} recibidas`, `${outcome.pushed} enviadas`];
+      if (outcome.rejected > 0) {
+        parts.push(`${outcome.rejected} ${REJECT_HINTS[outcome.reason ?? ''] ?? 'sin cambios'}`);
+      }
+      notice(`Sincronizado · ${parts.join(' · ')}`);
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'No se pudo sincronizar');
+      notice(error instanceof Error ? error.message : 'No se pudo sincronizar');
     } finally {
       syncingRef.current = false;
       setSyncing(false);
@@ -1025,8 +1073,15 @@ export default function App() {
 
     const settings = await server.settings(url, auth.token).catch(() => null);
 
+    // Si ya había una conexión a este servidor con la misma cuenta, se reutiliza
+    // su id: así la caché local sigue valiendo y las mesas no se duplican.
+    const previous = (await loadConnections()).find(
+      (item) =>
+        item.serverUrl === url && item.email.toLowerCase() === auth.user.email.trim().toLowerCase(),
+    );
+
     const created: Connection = {
-      id: crypto.randomUUID(),
+      id: previous?.id ?? crypto.randomUUID(),
       serverUrl: url,
       serverName: info.name,
       token: auth.token,
@@ -1112,7 +1167,7 @@ export default function App() {
   useEffect(() => {
     if (!connection) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void runSync(connection);
+      if (document.visibilityState === 'visible') void runSync(connection, true);
     }, 8_000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1122,7 +1177,7 @@ export default function App() {
   useEffect(() => {
     if (!connection) return;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void runSync(connection);
+      if (document.visibilityState === 'visible') void runSync(connection, true);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);

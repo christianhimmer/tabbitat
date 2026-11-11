@@ -197,11 +197,13 @@ app.get('/auth/me', auth, (c) => {
 
 app.get('/workspaces', auth, (c) => {
   const user = c.get('user');
+  const includeDeleted = c.req.query('all') === '1';
+
   const rows = db
     .prepare(
       `select w.*, m.role from workspaces w
          join memberships m on m.workspace_id = w.id
-        where m.user_id = ? and w.deleted_at is null
+        where m.user_id = ?${includeDeleted ? '' : ' and w.deleted_at is null'}
         order by w.position, w.name`,
     )
     .all(user.id);

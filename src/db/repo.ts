@@ -64,6 +64,25 @@ export async function listWorkspaces(): Promise<Workspace[]> {
   return alive(await db.workspaces.toArray());
 }
 
+/**
+ * Pasa las mesas locales a esta conexión.
+ *
+ * La caché local es de este navegador, no de una sesión concreta: al volver a
+ * conectar con el mismo servidor, las mesas de una conexión anterior deben
+ * seguir sirviendo en vez de quedar huérfanas.
+ *
+ * No se marca nada como pendiente: si el servidor ya las tiene, no hay nada que
+ * subir; y si no las tiene, la reconciliación lo detecta sola.
+ */
+export async function adoptWorkspaces(connectionId: string): Promise<number> {
+  const rows = alive(await db.workspaces.toArray()).filter(
+    (row) => row.connectionId !== connectionId,
+  );
+
+  for (const row of rows) await db.workspaces.update(row.id, { connectionId });
+  return rows.length;
+}
+
 export async function createWorkspace(name: string): Promise<Workspace> {
   const all = alive(await db.workspaces.toArray());
   const used = new Set(all.map((workspace) => nameKey(workspace.name)));
