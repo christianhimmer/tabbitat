@@ -79,6 +79,7 @@ import { buildExport, downloadFile } from '@/lib/exportLists';
 import { loadConnections, removeConnection, upsertConnection, type Connection } from '@/sync/connections';
 import { normalizeUrl, server, type Invite, type ServerSettings } from '@/sync/client';
 import { syncConnection } from '@/sync/engine';
+import { openEvents } from '@/sync/events';
 import { LoginDialog, type ConnectInput } from './components/LoginDialog';
 import { Onboarding } from './components/Onboarding';
 import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
@@ -1208,13 +1209,40 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.token]);
 
-  // Latido lento: cada 30 s, solo con la pestaña a la vista. Sirve para lo que
-  // llega de otros navegadores, que no puede avisar por su cuenta.
+  // Avisos en vivo: el servidor escribe cuando alguien guarda algo, así que no
+  // hay que preguntar. Un cambio en otro navegador aparece al instante.
+  useEffect(() => {
+    if (!connection) return;
+
+    let timer: number | undefined;
+    const events = openEvents(connection.serverUrl, connection.token, () => {
+      if (syncingRef.current) {
+        pendingSyncRef.current = true;
+        return;
+      }
+
+      // Un respiro corto: si llegan tres avisos seguidos, se baja una vez.
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void runSync(connection, true);
+      }, 250);
+    });
+
+    return () => {
+      events.close();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection?.id, connection?.token]);
+
+  // Latido de seguridad: cada minuto, por si la conexión de avisos se quedó
+  // callada sin avisar (red, túnel, servidor reiniciado).
   useEffect(() => {
     if (!connection) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void runSync(connection, true);
-    }, 30_000);
+    }, 60_000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.token]);
@@ -1612,7 +1640,6 @@ export default function App() {
             workspaces: connectedWorkspaces,
             settings: serverSettings,
             invites,
-            syncing,
             onConnect: () => {
               setSettingsOpen(false);
               setLoginOpen(true);

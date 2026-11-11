@@ -19,6 +19,7 @@ import {
   type User,
 } from './auth.js';
 import { pullChanges, pushChanges, roleIn, workspaceIdsOf, type Change } from './sync.js';
+import { broadcast, eventsRoute } from './events.js';
 
 type Variables = { user: User; token: string };
 
@@ -421,8 +422,22 @@ app.post('/sync/push', auth, async (c) => {
 
   if (changes.length > 2000) return c.json({ error: 'Demasiados cambios en una sola petición' }, 413);
 
-  return c.json(pushChanges(user.id, changes));
+  const result = pushChanges(user.id, changes);
+
+  // Quien tenga la app abierta en otro navegador se entera ahora, no dentro de
+  // medio minuto.
+  if (result.applied > 0) {
+    broadcast(c.get('token'), { seq: result.cursor, applied: result.applied });
+  }
+
+  return c.json(result);
 });
+
+/**
+ * Avisos en vivo (SSE). La conexión queda abierta; el navegador la reabre sola
+ * si se corta.
+ */
+app.get('/sync/events', auth, eventsRoute());
 
 app.get('/sync/status', auth, (c) => {
   const user = c.get('user');

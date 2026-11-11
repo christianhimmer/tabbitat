@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Connection } from '@/sync/connections';
 import type { Invite, ServerSettings } from '@/sync/client';
+import { timeAgo } from '@/lib/time';
 
 interface WorkspaceOption {
   id: string;
@@ -12,7 +13,6 @@ interface Props {
   workspaces: WorkspaceOption[];
   settings: ServerSettings | null;
   invites: Invite[];
-  syncing: boolean;
   onConnect: () => void;
   onDisconnect: () => void;
   onToggleRegistration: (open: boolean) => void;
@@ -31,7 +31,6 @@ export function ServerSection({
   workspaces,
   settings,
   invites,
-  syncing,
   onConnect,
   onDisconnect,
   onToggleRegistration,
@@ -78,9 +77,14 @@ export function ServerSection({
     );
   }
 
-  const updated = connection.lastSyncAt
-    ? new Date(connection.lastSyncAt).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })
-    : 'nunca';
+  // "hace 2 min" se queda obsoleto si no se refresca: un reloj de 30 s.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const updated = timeAgo(connection.lastSyncAt, now);
 
   return (
     <>
@@ -105,14 +109,8 @@ export function ServerSection({
       <div className="settings-row">
         <div className="settings-row-text">
           <strong>Sincronización</strong>
-          <span>
-            Automática · última vez: {updated}
-          </span>
+          <span>Automática · actualizado {updated}</span>
         </div>
-        <span className={`sync-state${syncing ? ' is-busy' : ''}`}>
-          <span className="sync-dot" aria-hidden="true" />
-          {syncing ? 'Sincronizando' : 'Al día'}
-        </span>
       </div>
 
       <div className="settings-row">
