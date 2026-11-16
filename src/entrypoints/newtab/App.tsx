@@ -106,8 +106,10 @@ const EMPTY_LABELS: Label[] = [];
 /** Pide permiso solo para el dominio del servidor que el usuario eligió. */
 async function requestServerPermission(url: string): Promise<boolean> {
   const origin = `${new URL(url).origin}/*`;
-  const already = await browser.permissions.contains({ origins: [origin] });
-  if (already) return true;
+
+  // Se pide sin comprobar antes si ya estaba concedido: Firefox solo concede
+  // si la petición ocurre dentro del gesto del usuario (el clic), y cualquier
+  // `await` por el medio lo consume. Si ya estaba, no pregunta nada.
   return browser.permissions.request({ origins: [origin] });
 }
 
@@ -783,8 +785,15 @@ export default function App() {
     }
   };
 
-  /** Agrupa en Chrome todas las pestañas sueltas de una ventana. */
+  /** Agrupa todas las pestañas sueltas de una ventana (Chrome, Edge, Comet). */
   const groupAll = async (windowId: number) => {
+    // Firefox todavía no tiene la API de grupos de pestañas: se avisa en vez de
+    // fallar con un error técnico.
+    if (browser.tabs.group === undefined) {
+      setToast('Este navegador todavía no tiene grupos de pestañas');
+      return;
+    }
+
     setBusy(true);
     try {
       const tabs = await browser.tabs.query({ windowId });

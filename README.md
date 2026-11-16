@@ -86,6 +86,30 @@ Empaquetar para la Chrome Web Store:
 npm run zip
 ```
 
+### Firefox
+
+```bash
+npm run build:firefox   # genera .output/firefox-mv2
+npx wxt zip -b firefox  # genera .output/tabbitat-<versión>-firefox.zip
+```
+
+Para probar sin firmar: `about:debugging#/runtime/this-firefox` → *Cargar
+complemento temporal* → seleccionar `.output/firefox-mv2/manifest.json`. Un
+complemento temporal **desaparece al reiniciar** Firefox.
+
+Para instalarlo de forma permanente, el ZIP se firma gratis en
+[addons.mozilla.org](https://addons.mozilla.org/developers/) como *unlisted*
+(autodistribución): Mozilla devuelve un `.xpi` firmado que se instala con
+normalidad.
+
+Diferencias con Chrome:
+
+| Tema | Chrome / Edge / Comet | Firefox |
+|---|---|---|
+| Grupos de pestañas | Sí (`tabGroups`) | No existe la API: el panel funciona sin colores |
+| Manifest | MV3 | MV2 (por defecto de WXT) |
+| Permiso del servidor | `optional_host_permissions` | Patrones en `optional_permissions` |
+
 Tests del modelo de datos (sin navegador, con `fake-indexeddb`):
 
 ```bash
