@@ -21,6 +21,7 @@ import {
   listLists,
   listSpaces,
   listWorkspaces,
+  updateWorkspace,
 } from '@/db/repo';
 import { server } from './client';
 import { syncConnection } from './engine';
@@ -220,6 +221,40 @@ describe.skipIf(!BASE)('cliente contra un servidor real', () => {
 
     const cards = await listCards(list.id);
     expect(cards.map((row) => row.url)).toContain('https://ejemplo.com/recuperada');
+  });
+
+  it('renombrar una mesa se guarda en el servidor', async () => {
+    const info = await server.info(BASE!);
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    const connection: Connection = {
+      id: 'test-renombrar',
+      serverUrl: BASE!,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    await syncConnection(connection);
+    const [workspace] = (await db.workspaces.toArray()).filter(
+      (row) => row.connectionId === 'test-renombrar',
+    );
+    expect(workspace).toBeTruthy();
+
+    await updateWorkspace(workspace!.id, { name: 'Mesa renombrada' });
+
+    const outcome = await syncConnection(connection);
+    expect(outcome.rejected, `motivo: ${outcome.reason} ${outcome.rejectMessage ?? ''}`).toBe(0);
+    expect(outcome.pushed).toBeGreaterThanOrEqual(1);
+
+    // El servidor ya tiene el nombre nuevo.
+    const remote = await server.workspaces(BASE!, auth.token);
+    expect(remote.workspaces.map((row) => row.name)).toContain('Mesa renombrada');
   });
 
   it('el perfil (nombre y color) viaja con la cuenta', async () => {

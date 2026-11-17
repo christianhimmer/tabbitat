@@ -33,7 +33,18 @@ const TABLES: Record<EntityKind, string> = {
 const ORDER: EntityKind[] = ['workspace', 'space', 'list', 'card', 'label'];
 
 const COLUMNS: Record<EntityKind, string[]> = {
-  workspace: ['id', 'name', 'color', 'logo', 'position', 'created_at', 'updated_at', 'rev', 'deleted_at'],
+  workspace: [
+    'id',
+    'name',
+    'owner_id',
+    'color',
+    'logo',
+    'position',
+    'created_at',
+    'updated_at',
+    'rev',
+    'deleted_at',
+  ],
   space: ['id', 'workspace_id', 'name', 'kind', 'color', 'position', 'created_at', 'updated_at', 'rev', 'deleted_at'],
   list: ['id', 'space_id', 'kind', 'name', 'icon', 'color', 'position', 'created_at', 'updated_at', 'rev', 'deleted_at'],
   card: [
@@ -252,6 +263,17 @@ export function pushChanges(userId: string, incoming: Change[]): PushResult {
 
       // El dueño de una etiqueta no se acepta del cliente: siempre es quien escribe.
       if (change.entity === 'label') change.data.owner_id = userId;
+
+      // Una mesa ya existe con su dueño: se conserva. Sin esto, el `insert ...
+      // on conflict` fallaba con "NOT NULL constraint failed: workspaces.owner_id"
+      // (SQLite valida la fila nueva antes de resolver el conflicto) y renombrar
+      // una mesa no se guardaba nunca.
+      if (change.entity === 'workspace') {
+        const owner = db.prepare('select owner_id from workspaces where id = ?').get(id) as
+          | { owner_id: string }
+          | undefined;
+        change.data.owner_id = owner?.owner_id ?? userId;
+      }
 
       const existing = db.prepare(`select updated_at, rev from ${table} where id = ?`).get(id) as
         | { updated_at: number; rev: string }
