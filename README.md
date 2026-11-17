@@ -1,194 +1,411 @@
 # Tabbitat
 
-**El hábitat de tus pestañas.** Gestor de pestañas para Chrome: guarda pestañas en
-colecciones, guarda y restaura sesiones completas, y encuéntralo todo al instante.
+**El hábitat de tus pestañas.** Guarda pestañas en colecciones, organiza por
+espacios y etiquetas, guarda y restaura sesiones completas, y ten lo mismo en
+todos tus navegadores con **tu propio servidor**.
 
-Tu servidor, tus datos. Sin límite de pestañas y sin telemetría.
+- Sin límite de pestañas y sin telemetría.
+- Sin CDNs ni llamadas a terceros: la extensión funciona con el servidor apagado
+  (lee de su caché) y sincroniza al volver.
+- Código MIT, servidor incluido.
 
-> Estado: **fase 1 completa**. Corre en Chrome con: colecciones en acordeón,
-> espacios con color, arrastrar y soltar pestañas, selección múltiple, mover,
-> combinar, exportar (JSON/HTML/TXT), sesiones, etiquetas por pestaña, grupos de
-> pestañas de Chrome y búsqueda. 57 tests del modelo de datos.
+> **Necesitas dos cosas**: el **servidor** (un contenedor Docker) y la
+> **extensión** (Chrome, Edge, Comet o Firefox). La extensión **no funciona
+> sola**: está pensada para que tus datos vivan en tu servidor.
 
-## Qué hace hoy
+---
 
-| Área | Detalle |
-|---|---|
-| **Espacios** | crear, renombrar y elegir color; cada espacio agrupa sus colecciones |
-| **Colecciones** | crear, renombrar, color, ordenar A–Z, borrar; acordeón con estado recordado |
-| **Pestañas** | guardar la actual, guardar ventana, arrastrar desde el panel de pestañas abiertas |
-| **Arrastrar** | pestaña abierta → colección; pestaña guardada → otra colección o reordenar; colección → reordenar o fusionar |
-| **Selección** | múltiple y excluyente (pestañas o colecciones); mover, combinar, exportar, borrar |
-| **Etiquetas** | por pestaña, se escriben separadas por coma o se eligen de las existentes |
-| **Ventana completa** | guardar todas las pestañas abiertas como una colección (o guardarlas y cerrarlas) |
-| **Vista** | tarjetas, compacta, lista o cuadrícula; orden por fecha, nombre o manual |
-| **Respaldo** | exportar/importar JSON propio, export de Toby y marcadores HTML (Chrome, Raindrop) |
-| **Ajustes** | perfil, tema, etiquetas, datos de la mesa de trabajo, atajos |
-| **Atajos** | `/` busca, `Esc` limpia, `Ctrl+Enter` guarda, `Alt+]` / `Alt+[` cambian de espacio |
+## Índice
 
-## Por qué existe
+1. [Instalación rápida](#instalación-rápida)
+2. [Instalar el servidor](#instalar-el-servidor)
+3. [Instalar la extensión](#instalar-la-extensión)
+4. [Conectar la extensión](#conectar-la-extensión)
+5. [Compartir con otras personas](#compartir-con-otras-personas)
+6. [Uso diario](#uso-diario)
+7. [Desarrollo](#desarrollo)
+8. [Problemas frecuentes](#problemas-frecuentes)
+9. [Seguridad y privacidad](#seguridad-y-privacidad)
 
-El plan gratuito de los gestores de pestañas comerciales se corta a las pocas
-decenas de pestañas guardadas. Tabbitat no tiene tope, no pide cuenta y no manda
-nada a ningún servidor: tus pestañas viven en tu navegador.
+---
 
-## Principios
+## Instalación rápida
 
-1. **Tu servidor manda.** La extensión se conecta a un servidor propio: los datos
-   son tuyos y todos los navegadores ven lo mismo. IndexedDB es la caché local,
-   así que la app sigue funcionando sin conexión y sincroniza al volver.
-2. **Cuenta propia.** Cada persona se registra en un servidor con invitación.
-3. **Tus datos son tuyos.** Exportación en JSON abierto, siempre disponible.
-4. **Sin telemetría.** Cero analytics, cero llamadas a dominios de terceros.
-5. **Permisos mínimos.** `storage`, `unlimitedStorage`, `tabs`, `tabGroups`.
-
-Tipografía: **Plus Jakarta Sans** variable (un archivo de 27 KB, todos los
-pesos), empaquetada con la extensión (SIL OFL 1.1, ver `public/fonts/OFL.txt`).
-Nada de CDNs: la extensión funciona sin conexión.
-
-## Servidor (opcional)
-
-**La extensión necesita un servidor.** Es la única forma de que Chrome, Edge y
-Firefox vean lo mismo. Está en `server/` y se levanta con Docker:
+Si ya tienes Docker y no quieres leer nada más:
 
 ```bash
-cp server/.env.example server/.env   # editar ADMIN_EMAIL y ADMIN_PASSWORD
+git clone https://github.com/christianhimmer/tabbitat.git
+cd tabbitat
+
+cp server/.env.example server/.env
+# edita server/.env: ADMIN_EMAIL y ADMIN_PASSWORD
+
 docker compose up -d
 curl http://localhost:8787/health
 ```
 
-En la extensión: al abrirla pide la dirección del servidor (`https://tuservidor.com`
-o la IP de tu máquina), el correo y la contraseña.
+Debería responder algo como:
 
-Un contenedor, un archivo SQLite, cuentas por invitación y las etiquetas
-privadas por persona. Detalles y cómo exponerlo sin abrir puertos
-(Cloudflare Tunnel o Tailscale) en [`server/README.md`](server/README.md).
+```json
+{"ok":true,"service":"tabbitat-sync","version":"0.1.0"}
+```
 
-## Instalación para desarrollo
+Luego compila la extensión y cárgala en el navegador:
 
 ```bash
 npm install
-npm run dev          # Chrome con recarga en caliente
+npm run build          # Chrome, Edge, Comet
+npm run build:firefox  # Firefox
 ```
 
-Compilar la extensión para cargarla a mano:
+Y conéctala a `http://localhost:8787` con el correo y la contraseña de
+`server/.env`. Los detalles de cada paso, abajo.
+
+---
+
+## Instalar el servidor
+
+### Qué necesitas
+
+- Un equipo que esté encendido cuando quieras sincronizar (un mini-PC, un NAS,
+  una Raspberry Pi, un VPS de 5 €, tu propio PC).
+- Docker y Docker Compose. En Ubuntu/Debian:
+
+  ```bash
+  curl -fsSL https://get.docker.com | sh
+  sudo usermod -aG docker $USER   # cerrar sesión y volver a entrar
+  ```
+
+- 100 MB de disco. La base de datos es **un solo archivo SQLite**.
+
+### Paso 1 — Configuración
 
 ```bash
-npm run build        # genera .output/chrome-mv3
+cd tabbitat
+cp server/.env.example server/.env
 ```
 
-Luego en Chrome: `chrome://extensions` → modo desarrollador → *Cargar
-descomprimida* → seleccionar `.output/chrome-mv3`.
+Abre `server/.env` y cambia **dos líneas**:
 
-Empaquetar para la Chrome Web Store:
+```ini
+ADMIN_EMAIL=tu@correo.com
+ADMIN_PASSWORD=una-clave-larga-y-difícil
+```
+
+El resto puede quedarse como está:
+
+| Variable | Para qué sirve | Por defecto |
+|---|---|---|
+| `PORT` | Puerto interno del contenedor | `8787` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Cuenta que se crea en el primer arranque | — |
+| `ALLOW_REGISTRATION` | `false` = solo se entra por invitación | `false` |
+| `DATABASE_PATH` | Dónde vive el archivo de la base | `/data/tabbitat.db` |
+| `TOKEN_DAYS` | Días que dura la sesión de un navegador | `90` |
+
+> `server/.env` **nunca** se sube a Git: ya está en `.gitignore`.
+
+### Paso 2 — Arrancar
 
 ```bash
-npm run zip
+docker compose up -d
 ```
+
+Comprueba que responde:
+
+```bash
+curl http://localhost:8787/health
+```
+
+Si responde `200` con `"ok":true`, está listo. El servidor queda escuchando
+**solo en `127.0.0.1`** del propio equipo: nadie de fuera entra.
+
+### Paso 3 — Que lo alcancen los demás equipos
+
+Tres opciones, de menos a más expuesta:
+
+**a) Red local.** Cambia el puerto publicado en `docker-compose.yml`:
+
+```yaml
+ports:
+  - "192.168.0.150:8787:8787"   # la IP de tu equipo en la red
+```
+
+Y usa `http://192.168.0.150:8787` en la extensión.
+
+**b) Tailscale** (recomendado si ya lo usas): apunta el túnel de Tailscale a
+`127.0.0.1:8787` y usa `http://100.x.y.z:8787` o `http://tu-equipo:8787`.
+
+**c) Cloudflare Tunnel** (para que funcione desde cualquier sitio con HTTPS).
+El `docker-compose.yml` ya trae el servicio `cloudflared`: crea un túnel en el
+panel de Cloudflare, copia el token en `server/.env` como `TUNNEL_TOKEN` y:
+
+```bash
+docker compose up -d
+```
+
+Quedará en `https://tabbitat.tudominio.com`.
+
+> **HTTPS importa** si vas a usar el navegador fuera de tu red: la extensión pide
+> permiso para *ese* dominio y nada más.
+
+### Respaldos
+
+Todo está en el volumen `tabbitat-data`:
+
+```bash
+docker run --rm -v tabbitat-data:/d -v "$PWD":/out alpine \
+  tar czf /out/tabbitat-$(date +%F).tar.gz -C /d .
+```
+
+Restaurar es descomprimir ese archivo en el mismo volumen con el contenedor
+parado.
+
+### Actualizar
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+La base de datos se migra sola al arrancar (solo añade columnas; nunca borra).
+
+---
+
+## Instalar la extensión
+
+### Chrome, Edge, Brave o Comet
+
+```bash
+npm install
+npm run build      # deja la extensión en .output/chrome-mv3
+```
+
+1. Abre `chrome://extensions` (en Edge: `edge://extensions`).
+2. Activa **Modo de desarrollador** (arriba a la derecha).
+3. Pulsa **Cargar descomprimida**.
+4. Elige la carpeta `.output/chrome-mv3`.
+
+Debe aparecer una tarjeta llamada **Tabbitat**. Abre una pestaña nueva y verás
+la app.
+
+> Requiere Chrome 116 o superior (`tabGroups`).
 
 ### Firefox
 
 ```bash
-npm run build:firefox   # genera .output/firefox-mv2
-npx wxt zip -b firefox  # genera .output/tabbitat-<versión>-firefox.zip
+npm run build:firefox     # deja la extensión en .output/firefox-mv2
+npx wxt zip -b firefox    # empaqueta: .output/tabbitat-<versión>-firefox.zip
 ```
 
-Para probar sin firmar: `about:debugging#/runtime/this-firefox` → *Cargar
-complemento temporal* → seleccionar `.output/firefox-mv2/manifest.json`. Un
-complemento temporal **desaparece al reiniciar** Firefox.
+**Para probar** (desaparece al reiniciar Firefox):
 
-Para instalarlo de forma permanente, el ZIP se firma gratis en
-[addons.mozilla.org](https://addons.mozilla.org/developers/) como *unlisted*
-(autodistribución): Mozilla devuelve un `.xpi` firmado que se instala con
-normalidad.
+1. `about:debugging#/runtime/this-firefox`
+2. **Cargar complemento temporal**
+3. Elige `.output/firefox-mv2/manifest.json`
 
-Diferencias con Chrome:
+**Para instalarlo de forma permanente**, el ZIP hay que firmarlo. Es gratis:
 
-| Tema | Chrome / Edge / Comet | Firefox |
-|---|---|---|
-| Grupos de pestañas | Sí (`tabGroups`) | No existe la API: el panel funciona sin colores |
-| Manifest | MV3 | MV2 (por defecto de WXT) |
-| Permiso del servidor | `optional_host_permissions` | Patrones en `optional_permissions` |
+1. Entra en [addons.mozilla.org/developers](https://addons.mozilla.org/developers/).
+2. *Enviar un nuevo complemento* → sube `.output/tabbitat-<versión>-firefox.zip`.
+3. Elige **"On your own"** (*unlisted*): no aparece en la tienda, es solo para ti.
+4. Mozilla devuelve un `.xpi` firmado en unos minutos. Ábrelo con Firefox.
 
-Tests del modelo de datos (sin navegador, con `fake-indexeddb`):
+> Firefox no tiene la API de grupos de pestañas: el panel lateral funciona, pero
+> sin colores ni el botón "Agrupar todos".
+
+### Safari
+
+**No hay versión para Safari.** Safari acepta extensiones WebExtension, pero
+empaquetarlas y firmarlas exige un Mac con Xcode y una cuenta de desarrollador de
+Apple (99 $/año). Si alguien con Mac quiere hacerlo, el código es el mismo: se
+convierte con `safari-web-extension-converter` y se publica en la App Store.
+
+---
+
+## Conectar la extensión
+
+La primera vez que abres Tabbitat pide tres cosas:
+
+1. **Dirección del servidor**: `https://tabbitat.tudominio.com`,
+   `http://192.168.0.150:8787` o `http://localhost:8787`.
+2. **Correo y contraseña** de la cuenta de `server/.env`.
+3. El navegador pedirá **permiso para ese dominio**. Acepta: sin eso la
+   extensión no puede hablar con tu servidor (y con ningún otro: solo con ese).
+
+Si el servidor no tiene mesas todavía, se crea una. Si ya las tiene, se bajan
+todas: colecciones, pestañas, etiquetas, notas y tu perfil (nombre, color y foto).
+
+Una vez dentro:
+
+- **Sincroniza sola**: al guardar algo (al instante) y con avisos en vivo del
+  servidor para lo que cambie en otro navegador.
+- **Ajustes → Servidor** muestra cuándo fue la última sincronización.
+- **Resincronizar** (en ese mismo panel) vacía la copia de este navegador y la
+  baja otra vez del servidor. No borra nada en el servidor.
+
+### En un segundo navegador
+
+Instala la extensión, abre una pestaña nueva y conecta con **el mismo correo y
+contraseña**. Aparece todo en segundos.
+
+---
+
+## Compartir con otras personas
+
+El servidor es de varios usuarios: cada persona tiene su cuenta y ve solo las
+mesas a las que la invitas.
+
+1. La persona necesita una cuenta. Con `ALLOW_REGISTRATION=false` (por defecto)
+   **solo entra por invitación**.
+2. Tú, como dueño de la mesa: **Ajustes → Servidor → Invitaciones**.
+3. Elige el rol y pulsa **Crear invitación**:
+   - **Editor**: puede añadir, editar y borrar.
+   - **Lector**: solo mira. No puede cambiar nada.
+4. El enlace se copia solo. Se lo pasas por donde quieras.
+5. La persona abre el enlace (`https://tu-servidor/join/CODIGO`), crea su cuenta
+   y entra directamente en la mesa.
+
+Detalles de las invitaciones:
+
+- Caducan a los **14 días** y son de **un solo uso**.
+- Se pueden revocar antes de que se usen (**Ajustes → Servidor**).
+- Las **etiquetas son privadas**: cada persona tiene las suyas, aunque vea las
+  mismas pestañas. Dos personas pueden etiquetar la misma pestaña sin pisarse.
+
+---
+
+## Uso diario
+
+| Acción | Cómo |
+|---|---|
+| Guardar la pestaña actual | Icono de la extensión → **Guardar** |
+| Guardar todas las abiertas | Panel derecho → **Guardar ventana** |
+| Guardar y cerrar | Panel derecho → **Guardar y cerrar** |
+| Guardar una sola pestaña abierta | Arrástrala desde el panel a una colección |
+| Buscar | `/` o escribe en la barra superior |
+| Cambiar de espacio | `Alt+]` / `Alt+[` |
+| Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown** y etiquetas |
+| Etiquetas | Se escriben y filtran al momento; si no existe, se crea |
+| Sesiones | Guarda una ventana entera y restáurala cuando quieras |
+| Respaldo | Ajustes → Datos → **Exportar** (JSON abierto) |
+| Importar | Ajustes → Datos → **Importar**: JSON propio, export de Toby, marcadores HTML (Chrome, Raindrop) |
+
+Atajos completos: **Ajustes → Atajos**.
+
+---
+
+## Desarrollo
 
 ```bash
-npm test             # una pasada
-npm run test:watch   # en desarrollo
+npm install
+npm run dev            # Chrome con recarga en caliente
+npm run dev:firefox    # Firefox con recarga en caliente
 ```
 
-## Estructura
+| Comando | Qué hace |
+|---|---|
+| `npm run build` | Compila para Chrome → `.output/chrome-mv3` |
+| `npm run build:firefox` | Compila para Firefox → `.output/firefox-mv2` |
+| `npm run compile` | Comprueba tipos (`tsc --noEmit`) |
+| `npm test` | Tests del modelo de datos (sin navegador) |
+| `npx wxt zip` | Empaqueta para la Chrome Web Store |
+| `npx wxt zip -b firefox` | Empaqueta para firmar en AMO |
+
+Prueba de integración contra un servidor real (opcional):
+
+```bash
+docker compose up -d
+TABBITAT_TEST_SERVER=http://127.0.0.1:8787 \
+TABBITAT_TEST_EMAIL=tu@correo.com \
+TABBITAT_TEST_PASSWORD=tu-clave \
+npx vitest run src/sync/integration.test.ts
+```
+
+### Estructura
 
 ```
 src/
 ├── entrypoints/
-│   ├── background.ts     service worker: crea el espacio personal al instalar
-│   ├── newtab/           reemplaza la pestaña nueva
-│   └── popup/            guardar la pestaña actual en una colección
-├── db/
-│   ├── types.ts          modelo de datos (Space, TabList, Card, Label)
-│   ├── db.ts             esquema Dexie / IndexedDB
-│   ├── repo.ts           toda la escritura pasa por aquí
-│   ├── backup.ts         exportar / importar JSON
-│   ├── toby.ts           importar el export de Toby
-│   └── *.test.ts         tests del repositorio, respaldo e importador
-├── lib/                  ids, urls, nombres únicos, lectura de JSON ajeno
-└── test/                 setup de tests (IndexedDB en memoria)
+│   ├── background.ts     rellena el favicon cuando la página carga
+│   ├── newtab/           la app (reemplaza la pestaña nueva)
+│   └── popup/            guardar la pestaña actual
+├── db/                   IndexedDB (Dexie): tipos, repositorio, importadores
+├── sync/                 cliente HTTP, motor de sync, avisos SSE, conexiones
+└── lib/                  utilidades (urls, markdown, colores, nombres)
+
+server/
+├── src/
+│   ├── app.ts            rutas HTTP
+│   ├── sync.ts           pull/push, permisos, last-write-wins
+│   ├── events.ts         avisos en vivo (SSE)
+│   ├── auth.ts           cuentas, sesiones, invitaciones
+│   └── db.ts             esquema SQLite y migraciones
+└── Dockerfile
 ```
 
-### Modelo de datos en una línea
+### Cómo funciona la sincronización
 
-```
-space (personal | shared) → list (collection | session) → card (pestaña)
-```
+1. **Push**: el cliente manda solo las filas que cambiaron, en lotes de 150. El
+   servidor aplica *last-write-wins* por `(updated_at, rev)` y les pone un
+   número de secuencia nuevo.
+2. **Pull**: el cliente pide "dame lo que cambió después del cursor N". El
+   servidor filtra por las mesas donde la persona es miembro y no envía las
+   etiquetas de otros.
+3. **Avisos**: cuando el servidor aplica un push, avisa por **SSE** a los demás
+   navegadores conectados. No hay sondeo: si nadie toca nada, no hay tráfico.
+4. **Caché**: IndexedDB es solo caché. La verdad está en el servidor; por eso
+   puedes vaciarla y bajarlo todo otra vez.
 
-Todo dato pertenece a un **espacio**. Un espacio `personal` nunca sale del
-navegador; un espacio `shared` vivirá en un servidor propio (fase 3). El modelo ya
-lo contempla para no tener que migrar después.
+---
 
-Cada entidad lleva `updatedAt` + `rev` y se borra con *tombstone* (`deletedAt`),
-nunca con un `DELETE` físico: es lo que permite sincronizar sin perder datos.
+## Problemas frecuentes
 
-### Respaldo
+**"No puedo conectar con el servidor".**
+Comprueba `curl http://TU-SERVIDOR:8787/health` desde el mismo equipo donde está
+el navegador. Si responde pero la extensión no, mira que hayas aceptado el
+permiso del dominio.
 
-`Exportar` descarga un único JSON con todos los espacios, colecciones, sesiones,
-pestañas y etiquetas. Las etiquetas viajan **por nombre**, no por id, así el
-archivo sirve entre equipos y sobrevive a un borrado de la base.
+**En Firefox, "conectar" no hace nada.**
+Asegúrate de haber aceptado el aviso de permisos. Firefox solo lo concede si
+pulsas el botón (no vale automatizarlo).
 
-`Importar` es **aditivo**, nunca destructivo:
+**"Todo al día" pero en otro navegador no aparece nada.**
+Ese navegador no está conectado a la misma mesa, o la sesión caducó
+(`TOKEN_DAYS`). Ajustes → Servidor → **Resincronizar**.
 
-- reutiliza la lista que tenga el mismo nombre y tipo; si no existe, la crea;
-- salta las URLs que ya estén en la lista destino;
-- en sesiones conserva las pestañas repetidas del propio archivo, porque una
-  ventana real puede tener dos pestañas iguales.
+**Sale "1 pestaña con datos incompletos" en Ajustes → Servidor.**
+Una fila concreta no se puede guardar en el servidor y se reintenta sola. El
+detalle técnico aparece debajo; con él se puede arreglar. No afecta al resto.
 
-### Migrar desde Toby
+**He perdido el servidor, ¿he perdido mis pestañas?**
+No, si algún navegador las tiene: al reconectar, la mesa se vuelve a crear en el
+servidor desde esa caché. Por eso conviene tener la extensión instalada en más de
+un navegador, o exportar un respaldo de vez en cuando.
 
-El mismo botón **Importar** acepta el export JSON de Toby (`version: 4`). Se
-detecta por el contenido del archivo, no por el nombre. Traducción:
+**¿Cuánto ocupa?**
+La extensión pesa ~620 KB (fuente incluida). El servidor, con miles de pestañas,
+unos pocos MB. Un respaldo completo de 1.000 pestañas ronda 1 MB.
 
-| Toby | Tabbitat |
-|---|---|
-| `groups[]` | un **espacio** por grupo |
-| `lists[].title` | colección |
-| `cards[].url` / `title` | pestaña |
-| `cards[].customTitle` | título propio (solo si cambia) |
-| `cards[].customDescription` | nota |
-| `cards[].description` | se descarta: es la meta de la página |
-| `cards[].url = /note.html` | se omite: es una nota, no una pestaña |
+---
 
-Dos listas con el mismo título en un grupo se renombran a `Nombre (2)` para que
-ninguna absorba a la otra. Importar el mismo archivo dos veces no duplica nada.
+## Seguridad y privacidad
 
-## Roadmap
+- **Sin telemetría, sin analytics, sin CDN.** La extensión solo habla con el
+  servidor que tú configuras. El permiso se pide para ese dominio y ninguno más.
+- **Contraseñas** con `scrypt` (sal aleatoria por cuenta) y sesiones con tokens
+  opacos: la base de datos no guarda ninguna contraseña en claro.
+- **Las etiquetas son privadas por persona**; el servidor nunca envía las de
+  otros, ni siquiera dentro de la misma mesa.
+- **Cada navegador tiene su sesión**: cerrar sesión en uno no cierra la de otro.
+- Los respaldos son **JSON abierto**: puedes leerlos y migrarlos a otro sitio.
 
-| Fase | Contenido |
-|---|---|
-| 0 | Nombre, licencia, scaffold, docs ✅ |
-| 1 | Newtab, colecciones, sesiones, búsqueda, drag & drop, selección múltiple, etiquetas, export/import, migración desde Toby ✅ |
-| 2 | Importar marcadores HTML, omnibox `tb/`, panel lateral, temas manuales |
-| 3 | Servidor Docker: cuentas, mesas compartidas, invitaciones, sync — **servidor listo**, falta el cliente en la extensión |
-| 4 | Colecciones públicas, Next/to-do, roles finos |
+Lo que **no** hace:
+
+- No cifra la base de datos en reposo: si alguien entra en tu servidor, la lee.
+  Para eso está el cifrado de disco del propio equipo.
+- No ofrece 2FA todavía.
+
+---
 
 ## Licencia
 
@@ -197,3 +414,6 @@ MIT — ver [LICENSE](LICENSE).
 Este proyecto es una **reimplementación independiente**. No contiene código,
 assets, iconos ni textos de ninguna extensión de terceros, y no está afiliado a
 ningún producto comercial.
+
+Tipografía: **Plus Jakarta Sans** variable (SIL OFL 1.1, ver
+`public/fonts/OFL.txt`), empaquetada con la extensión. Nada de CDNs.

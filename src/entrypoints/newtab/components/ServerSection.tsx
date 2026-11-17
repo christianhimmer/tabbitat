@@ -19,6 +19,8 @@ interface Props {
   onLoadInvites: (workspaceId: string) => void;
   onCreateInvite: (workspaceId: string, role: 'editor' | 'viewer') => void;
   onRevokeInvite: (code: string) => void;
+  /** Filas que el servidor rechaza (y el detalle del fallo, si lo hay). */
+  problem: { count: number; label: string; message?: string } | null;
   /** Mesas que solo existen en este navegador. */
   localWorkspaces: number;
   onRemoveLocalWorkspaces: () => void;
@@ -37,6 +39,7 @@ export function ServerSection({
   onLoadInvites,
   onCreateInvite,
   onRevokeInvite,
+  problem,
   localWorkspaces,
   onRemoveLocalWorkspaces,
   onResetCache,
@@ -112,6 +115,18 @@ export function ServerSection({
           <span>Automática · actualizado {updated}</span>
         </div>
       </div>
+
+      {problem && (
+        <div className="settings-row is-warning">
+          <div className="settings-row-text">
+            <strong>{problem.label}</strong>
+            <span>
+              El servidor no acepta {problem.count === 1 ? 'esa fila' : 'esas filas'} y se
+              reintenta sola. {problem.message ? `Detalle: ${problem.message}` : ''}
+            </span>
+          </div>
+        </div>
+      )}
 
       <div className="settings-row">
         <div className="settings-row-text">

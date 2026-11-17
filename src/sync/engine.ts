@@ -31,6 +31,10 @@ export interface SyncOutcome {
   cursor: number;
   /** Motivo del último rechazo, para poder explicarlo en la interfaz. */
   reason?: string;
+  /** Texto del fallo cuando el motivo es `error` (datos incompletos). */
+  rejectMessage?: string;
+  /** Entidad de la fila que falló (para decir "1 tarjeta" y no "1 fila"). */
+  rejectEntity?: string;
   /** Perfil del usuario según el servidor (sin la foto). */
   me?: ServerProfile;
 }
@@ -169,14 +173,20 @@ export async function applyRemote(
 const PUSH_CHUNK = 150;
 
 /** Sube todo lo pendiente. Devuelve cuántas filas entraron y cuántas no. */
-async function pushAll(
-  connection: Connection,
-): Promise<{ pushed: number; rejected: number; reason?: string }> {
+async function pushAll(connection: Connection): Promise<{
+  pushed: number;
+  rejected: number;
+  reason?: string;
+  rejectMessage?: string;
+  rejectEntity?: string;
+}> {
   const { changes, pushed: rows } = await collectLocal(connection.id);
 
   let pushed = 0;
   let rejected = 0;
   let reason: string | undefined;
+  let rejectMessage: string | undefined;
+  let rejectEntity: string | undefined;
 
   // Se envía por lotes: si uno falla, los anteriores ya quedaron guardados y
   // las filas de este lote siguen marcadas para el próximo intento.
@@ -192,7 +202,12 @@ async function pushAll(
 
     pushed += result.applied;
     rejected += result.rejected;
-    reason = result.details?.find((item) => !item.ok)?.reason ?? reason;
+    const failure = result.details?.find((item) => !item.ok);
+    if (failure) {
+      reason = failure.reason ?? reason;
+      rejectMessage = failure.message ?? rejectMessage;
+      rejectEntity = failure.entity ?? rejectEntity;
+    }
 
     // `older` también cuenta como resuelto: el servidor ya tiene esa versión o
     // una más nueva y el pull traerá la suya. Si no se marcara, la fila se
@@ -208,7 +223,7 @@ async function pushAll(
     if (result.applied > 0) await markPushed(chunkRows, accepted);
   }
 
-  return { pushed, rejected, reason };
+  return { pushed, rejected, reason, rejectMessage, rejectEntity };
 }
 
 /**
@@ -258,11 +273,19 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
   // navegador, se marca para crearla (con todo lo que tiene dentro).
   const claimed = await reconcileWorkspaces(connection).catch(() => 0);
 
-  const { pushed, rejected, reason } = await pushAll(connection);
+  const { pushed, rejected, reason, rejectMessage, rejectEntity } = await pushAll(connection);
 
   if (claimed > 0 && pushed === 0) {
     // La mesa no se pudo subir: no insistas con el resto en cada vuelta.
-    return { pushed, rejected, pulled: 0, cursor: connection.cursor, reason };
+    return {
+      pushed,
+      rejected,
+      pulled: 0,
+      cursor: connection.cursor,
+      reason,
+      rejectMessage,
+      rejectEntity,
+    };
   }
 
   let cursor = connection.cursor;
@@ -284,7 +307,7 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
     cursor = result.cursor;
   }
 
-  return { pushed, rejected, pulled, cursor, reason, me };
+  return { pushed, rejected, pulled, cursor, reason, rejectMessage, rejectEntity, me };
 }
 
 /** ¿Hay algo pendiente de subir en esta conexión? */

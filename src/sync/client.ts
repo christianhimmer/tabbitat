@@ -70,6 +70,8 @@ export interface PushResult {
     id: string;
     ok: boolean;
     reason?: string;
+    /** Qué dijo la base de datos cuando falló. */
+    message?: string;
   }>;
 }
 

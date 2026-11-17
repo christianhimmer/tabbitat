@@ -91,6 +91,23 @@ const EMPTY_CARDS: Card[] = [];
 const EMPTY_GROUPED: Record<string, Card[]> = {};
 const EMPTY_SPACES: Space[] = [];
 const EMPTY_WORKSPACES: Workspace[] = [];
+/** Cómo se llama cada tipo de fila, en singular y en plural. */
+const ENTITY_NAMES: Record<string, [string, string]> = {
+  card: ['pestaña', 'pestañas'],
+  list: ['colección', 'colecciones'],
+  space: ['espacio', 'espacios'],
+  label: ['etiqueta', 'etiquetas'],
+  workspace: ['mesa', 'mesas'],
+};
+
+/** "1 pestaña con datos incompletos", "3 etiquetas sin permiso"… */
+function describeRejection(count: number, entity?: string, reason?: string): string {
+  const [one, many] = ENTITY_NAMES[entity ?? ''] ?? ['fila', 'filas'];
+  const hint = REJECT_HINTS[reason ?? ''] ?? 'sin cambios';
+
+  return `${count} ${count === 1 ? one : many} ${hint}`;
+}
+
 /** Cómo se explica en pantalla un rechazo del servidor. */
 const REJECT_HINTS: Record<string, string> = {
   older: 'ya estaban al día',
@@ -173,7 +190,15 @@ export default function App() {
   const pendingSyncRef = useRef(false);
   /** Último aviso mostrado por una sincronización de fondo y cuándo. */
   const lastNoticeRef = useRef<{ message: string; at: number } | null>(null);
+  /** Firma del último problema de sincronización avisado, para no repetirlo. */
+  const lastRejectionRef = useRef<string | null>(null);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
+  /** Filas que el servidor rechaza y por qué (se ve en Ajustes → Servidor). */
+  const [syncProblem, setSyncProblem] = useState<{
+    count: number;
+    label: string;
+    message?: string;
+  } | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
   const [profile, setProfile] = useState<Profile>({
@@ -1133,9 +1158,23 @@ export default function App() {
       }
 
       const parts = [`${outcome.pulled} recibidas`, `${outcome.pushed} enviadas`];
-      if (outcome.rejected > 0) {
-        parts.push(`${outcome.rejected} ${REJECT_HINTS[outcome.reason ?? ''] ?? 'sin cambios'}`);
+
+      if (outcome.rejected === 0) {
+        lastRejectionRef.current = null;
+        setSyncProblem(null);
+      } else {
+        const label = describeRejection(outcome.rejected, outcome.rejectEntity, outcome.reason);
+        parts.push(label);
+
+        setSyncProblem({ count: outcome.rejected, label, message: outcome.rejectMessage });
+
+        // Una fila que falla siempre se reintenta en cada vuelta. Se avisa una
+        // vez por problema, no cada minuto: en Ajustes queda a la vista.
+        const signature = `${outcome.rejected}|${outcome.reason}|${outcome.rejectMessage ?? ''}`;
+        if (lastRejectionRef.current === signature) return;
+        lastRejectionRef.current = signature;
       }
+
       notice(`Sincronizado · ${parts.join(' · ')}`);
     } catch (error) {
       notice(error instanceof Error ? error.message : 'No se pudo sincronizar');
@@ -1751,6 +1790,7 @@ export default function App() {
             workspaces: connectedWorkspaces,
             settings: serverSettings,
             invites,
+            problem: syncProblem,
             onConnect: () => {
               setSettingsOpen(false);
               setLoginOpen(true);

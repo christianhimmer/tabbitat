@@ -188,6 +188,8 @@ export interface PushRecord {
   ok: boolean;
   /** Motivo del rechazo, en clave para que el cliente lo traduzca. */
   reason?: 'no-access' | 'viewer' | 'missing-id' | 'older' | 'unknown-entity' | 'error';
+  /** Qué dijo la base de datos, para poder arreglarlo sin adivinar. */
+  message?: string;
 }
 
 export function pushChanges(userId: string, incoming: Change[]): PushResult {
@@ -200,8 +202,14 @@ export function pushChanges(userId: string, incoming: Change[]): PushResult {
   const run = db.transaction(() => {
     for (const change of ordered) {
       const id = String(change.data?.id ?? '');
-      const record = (ok: boolean, reason?: PushRecord['reason']) => {
-        details.push({ entity: change.entity, id, ok, reason });
+      const record = (ok: boolean, reason?: PushRecord['reason'], message?: string) => {
+        details.push({
+          entity: change.entity,
+          id,
+          ok,
+          reason,
+          ...(message ? { message: message.slice(0, 200) } : {}),
+        });
         if (ok) applied += 1;
         else rejected += 1;
       };
@@ -278,8 +286,9 @@ export function pushChanges(userId: string, incoming: Change[]): PushResult {
       } catch (error) {
         // Una fila rota (por ejemplo, una relación inexistente) no debe tumbar
         // el lote entero: se rechaza y las demás siguen.
-        if (process.env.TABBITAT_DEBUG) console.error('[push]', change.entity, id, error);
-        record(false, 'error');
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('[push] rechazada', change.entity, id, message);
+        record(false, 'error', message);
       }
     }
   });
