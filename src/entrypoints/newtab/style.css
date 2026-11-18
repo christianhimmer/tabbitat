@@ -2834,3 +2834,58 @@ button:disabled {
 .settings-row.is-warning strong {
   color: #f59e0b;
 }
+
+/* ---------------------------------------------- Invitaciones del servidor -- */
+
+.invite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.invite-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.invite-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invite-text span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* El botón tiene que responder: en reposo discreto, al pasar el ratón en el
+   color principal, y al pulsarlo la burbuja de "Enlace copiado". */
+.invite-copy {
+  flex: none;
+}
+
+.invite-copy:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-line);
+}
+
+.invite-copy:active {
+  transform: scale(0.97);
+}

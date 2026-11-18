@@ -143,6 +143,80 @@ export function findInvite(code: string) {
   );
 }
 
+/* -------------------------------------------------------------------------
+   Invitaciones de servidor
+   -------------------------------------------------------------------------
+   Sirven para que alguien pueda **crear su cuenta**. No dan acceso a ninguna
+   mesa de trabajo: cada persona que entra tiene la suya. */
+
+const INVITE_DAYS = 14;
+
+export function createServerInvite(
+  createdBy: string,
+  email?: string,
+): { code: string; expiresAt: number } {
+  const code = randomBytes(12).toString('base64url');
+  const now = Date.now();
+  const expiresAt = now + INVITE_DAYS * 24 * 60 * 60 * 1000;
+
+  db.prepare(
+    `insert into server_invites (code_hash, code, email, created_by, created_at, expires_at)
+     values (?, ?, ?, ?, ?, ?)`,
+  ).run(sha256(code), code, email?.toLowerCase() ?? null, createdBy, now, expiresAt);
+
+  return { code, expiresAt };
+}
+
+export function findServerInvite(code: string) {
+  return (
+    (db
+      .prepare(
+        'select * from server_invites where code_hash = ? and accepted_at is null and expires_at > ?',
+      )
+      .get(sha256(code), Date.now()) as
+      | {
+          code_hash: string;
+          code: string;
+          email: string | null;
+          created_by: string;
+          created_at: number;
+          expires_at: number;
+        }
+      | undefined) ?? null
+  );
+}
+
+export function acceptServerInvite(code: string, userId: string): boolean {
+  const invite = findServerInvite(code);
+  if (!invite) return false;
+
+  db.prepare(
+    'update server_invites set accepted_by = ?, accepted_at = ? where code_hash = ?',
+  ).run(userId, Date.now(), invite.code_hash);
+
+  return true;
+}
+
+export function listServerInvites() {
+  return db
+    .prepare(
+      `select code, email, created_at, expires_at from server_invites
+        where accepted_at is null and expires_at > ?
+        order by created_at asc`,
+    )
+    .all(Date.now()) as Array<{
+    code: string;
+    email: string | null;
+    created_at: number;
+    expires_at: number;
+  }>;
+}
+
+export function revokeServerInvite(code: string): boolean {
+  const result = db.prepare('delete from server_invites where code_hash = ?').run(sha256(code));
+  return result.changes > 0;
+}
+
 export function acceptInvite(code: string, userId: string): string | null {
   const invite = findInvite(code);
   if (!invite) return null;

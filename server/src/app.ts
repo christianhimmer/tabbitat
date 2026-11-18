@@ -5,14 +5,19 @@ import { db, getSetting, setSetting } from './db.js';
 import { env, VERSION } from './env.js';
 import {
   acceptInvite,
+  acceptServerInvite,
   countUsers,
   isAdmin,
   sha256,
   createInvite,
+  createServerInvite,
   createSession,
   createUser,
   findInvite,
+  findServerInvite,
   findUserByEmail,
+  listServerInvites,
+  revokeServerInvite,
   revokeSession,
   userFromToken,
   verifyPassword,
@@ -80,9 +85,14 @@ app.get('/', (c) =>
 );
 
 /** Identidad pública del servidor: la extensión la usa al conectar. */
+/** Nombre del servidor: lo que el administrador haya puesto, o el del .env. */
+const serverName = () => getSetting('server_name', env.serverName);
+const serverColor = () => getSetting('server_color', '') || null;
+const serverLogo = () => getSetting('server_logo', '') || null;
+
 app.get('/server', (c) =>
   c.json({
-    name: env.serverName,
+    name: serverName(),
     version: VERSION,
     registration: env.allowRegistration ? 'open' : 'invite',
   }),
@@ -141,10 +151,15 @@ app.post('/auth/register', async (c) => {
   if (findUserByEmail(email)) return c.json({ error: 'Ese correo ya está registrado' }, 409);
 
   const invite = body.invite ? findInvite(body.invite) : null;
+  const serverInvite = body.invite && !invite ? findServerInvite(body.invite) : null;
   const first = countUsers() === 0;
 
-  if (!first && !invite && !registrationOpen()) {
+  if (!first && !invite && !serverInvite && !registrationOpen()) {
     return c.json({ error: 'El registro está cerrado: hace falta una invitación' }, 403);
+  }
+
+  if (serverInvite?.email && serverInvite.email !== email) {
+    return c.json({ error: 'La invitación es para otro correo' }, 403);
   }
 
   if (invite?.email && invite.email !== email) {
@@ -155,6 +170,10 @@ app.post('/auth/register', async (c) => {
   const user = createUser(email, password, body.name ?? '', first);
   if (first) createWorkspaceFor(user.id, 'Mi mesa de trabajo');
   if (body.invite) acceptInvite(body.invite, user.id);
+  if (body.invite) acceptServerInvite(body.invite, user.id);
+
+  // Quien entra con una invitación del servidor tiene su propia mesa.
+  if (serverInvite) createWorkspaceFor(user.id, 'Mi mesa de trabajo');
 
   const token = createSession(user.id);
   return c.json({ token, user }, 201);
@@ -298,19 +317,34 @@ app.post('/workspaces/:id/invites', auth, async (c) => {
  * mostrar "te invitaron a la mesa X" antes de crear la cuenta.
  */
 app.get('/invites/:code', (c) => {
-  const invite = findInvite(c.req.param('code'));
-  if (!invite) return c.json({ valid: false, error: 'Invitación vencida o ya usada' }, 404);
+  const code = c.req.param('code');
+  const invite = findInvite(code);
+  const serverInvite = invite ? null : findServerInvite(code);
+
+  if (!invite && !serverInvite) {
+    return c.json({ valid: false, error: 'Invitación vencida o ya usada' }, 404);
+  }
+
+  if (serverInvite) {
+    return c.json({
+      valid: true,
+      server: serverName(),
+      workspace: null,
+      role: null,
+      expiresAt: serverInvite.expires_at,
+    });
+  }
 
   const workspace = db
     .prepare('select name from workspaces where id = ?')
-    .get(invite.workspace_id) as { name: string } | undefined;
+    .get(invite!.workspace_id) as { name: string } | undefined;
 
   return c.json({
     valid: true,
-    server: env.serverName,
+    server: serverName(),
     workspace: workspace?.name ?? 'Mesa de trabajo',
-    role: invite.role,
-    expiresAt: invite.expires_at,
+    role: invite!.role,
+    expiresAt: invite!.expires_at,
   });
 });
 
@@ -318,8 +352,14 @@ app.get('/invites/:code', (c) => {
 app.get('/join/:code', (c) => {
   const code = c.req.param('code');
   const invite = findInvite(code);
+  const serverInvite = invite ? null : findServerInvite(code);
 
-  const title = invite ? 'Te invitaron a una mesa de trabajo' : 'Invitación no válida';
+  const valid = Boolean(invite || serverInvite);
+  const title = valid
+    ? serverInvite
+      ? 'Te invitaron a un servidor'
+      : 'Te invitaron a una mesa de trabajo'
+    : 'Invitación no válida';
   const workspace = invite
     ? (db.prepare('select name from workspaces where id = ?').get(invite.workspace_id) as
         | { name: string }
@@ -332,7 +372,7 @@ app.get('/join/:code', (c) => {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · ${env.serverName}</title>
+<title>${title} · ${serverName()}</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:grid; place-items:center; background:#1c1c1e; color:#dbdbdb;
@@ -354,18 +394,32 @@ app.get('/join/:code', (c) => {
 <body>
   <div class="card">
     <div class="brand"><span class="mark"><i></i><i></i><i></i></span> Tabbitat</div>
-    ${invite
+    ${serverInvite
       ? `<h1>${title}</h1>
-         <p>En el servidor <strong>${env.serverName}</strong>, rol: ${role}.</p>
-         <code>${workspace}</code>
+         <p>En <strong>${serverName()}</strong> puedes crear tu cuenta: es tuya, con
+            tu propia mesa de trabajo. No verás las mesas de otras personas.</p>
          <ol>
-           <li>Abre Tabbitat → <strong>Ajustes → Cuenta → Conectar</strong>.</li>
-           <li>Pega esta URL del servidor y el correo con el que te invitaron.</li>
-           <li>Usa este código cuando lo pida:</li>
+           <li>Instala la extensión <strong>Tabbitat</strong> en tu navegador.</li>
+           <li>Al abrirla, elige <strong>Crear cuenta</strong>.</li>
+           <li>Dirección del servidor:</li>
+         </ol>
+         <code>${env.publicUrl || ''}</code>
+         <ol start="4">
+           <li>Usa este código de invitación:</li>
          </ol>
          <code>${code}</code>`
-      : `<h1 class="error">${title}</h1>
-         <p>El enlace venció o ya se usó. Pide una invitación nueva.</p>`}
+      : invite
+        ? `<h1>${title}</h1>
+           <p>En el servidor <strong>${serverName()}</strong>, rol: ${role}.</p>
+           <code>${workspace}</code>
+           <ol>
+             <li>Abre Tabbitat → <strong>Ajustes → Cuenta → Conectar</strong>.</li>
+             <li>Pega esta URL del servidor y el correo con el que te invitaron.</li>
+             <li>Usa este código cuando lo pida:</li>
+           </ol>
+           <code>${code}</code>`
+        : `<h1 class="error">${title}</h1>
+           <p>El enlace venció o ya se usó. Pide una nueva.</p>`}
   </div>
 </body>
 </html>`);
@@ -386,23 +440,89 @@ app.post('/invites/:code/accept', auth, (c) => {
 app.get('/settings', auth, (c) => {
   const user = c.get('user');
   return c.json({
-    serverName: env.serverName,
+    serverName: serverName(),
+    serverColor: serverColor(),
+    serverLogo: serverLogo(),
     registrationOpen: registrationOpen(),
     isAdmin: isAdmin(user.id),
     publicUrl: env.publicUrl,
   });
 });
 
+/**
+ * Ajustes del servidor: registro abierto y su identidad (nombre, color, icono).
+ * El nombre y el icono son del servidor, no de una mesa: los ven todas las
+ * personas que se conecten.
+ */
 app.patch('/settings', auth, async (c) => {
   const user = c.get('user');
   if (!isAdmin(user.id)) return c.json({ error: 'Solo el administrador' }, 403);
 
-  const body = await c.req.json<{ registrationOpen?: boolean }>();
+  const body = await c.req.json<{
+    registrationOpen?: boolean;
+    serverName?: string;
+    serverColor?: string | null;
+    serverLogo?: string | null;
+  }>();
+
   if (typeof body.registrationOpen === 'boolean') {
     setSetting('registration_open', body.registrationOpen ? '1' : '0');
   }
 
-  return c.json({ registrationOpen: registrationOpen() });
+  if (body.serverName !== undefined) {
+    const name = body.serverName.trim().slice(0, 40);
+    if (!name) return c.json({ error: 'El nombre no puede quedar vacío' }, 400);
+    setSetting('server_name', name);
+  }
+
+  if (body.serverColor !== undefined) {
+    setSetting('server_color', body.serverColor ? String(body.serverColor).slice(0, 32) : '');
+  }
+
+  if (body.serverLogo !== undefined) {
+    if (body.serverLogo && body.serverLogo.length > 400_000) {
+      return c.json({ error: 'La imagen es demasiado grande' }, 413);
+    }
+    setSetting('server_logo', body.serverLogo ?? '');
+  }
+
+  return c.json({
+    serverName: serverName(),
+    serverColor: serverColor(),
+    serverLogo: serverLogo(),
+    registrationOpen: registrationOpen(),
+  });
+});
+
+/* -------------------------------------------------------------------------
+   Invitaciones al servidor (solo administrador)
+   -------------------------------------------------------------------------
+   Solo sirven para crear una cuenta. No dan acceso a ninguna mesa. */
+
+app.post('/invites', auth, async (c) => {
+  const user = c.get('user');
+  if (!isAdmin(user.id)) return c.json({ error: 'Solo el administrador puede invitar' }, 403);
+
+  const body = await c.req.json<{ email?: string }>().catch(() => ({ email: undefined }));
+  const { code, expiresAt } = createServerInvite(user.id, body?.email?.trim() || undefined);
+
+  return c.json({ code, expiresAt, link: `${env.publicUrl || ''}/join/${code}` }, 201);
+});
+
+app.get('/invites', auth, (c) => {
+  const user = c.get('user');
+  if (!isAdmin(user.id)) return c.json({ error: 'Solo el administrador' }, 403);
+
+  const base = env.publicUrl || '';
+  return c.json({
+    invites: listServerInvites().map((row) => ({
+      code: row.code,
+      email: row.email,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      link: row.code ? `${base}/join/${row.code}` : null,
+    })),
+  });
 });
 
 /** Invitaciones pendientes de una mesa, con su enlace listo para mandar. */
@@ -443,6 +563,9 @@ app.get('/workspaces/:id/invites', auth, (c) => {
 app.delete('/invites/:code', auth, (c) => {
   const user = c.get('user');
   const code = c.req.param('code');
+
+  // Primero las del servidor: son las que crea el administrador.
+  if (isAdmin(user.id) && revokeServerInvite(code)) return c.json({ ok: true });
 
   const invite = db
     .prepare('select workspace_id from invites where code_hash = ?')

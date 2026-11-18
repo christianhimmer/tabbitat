@@ -2,23 +2,26 @@ import { useEffect, useState } from 'react';
 import type { Connection } from '@/sync/connections';
 import type { Invite, ServerSettings } from '@/sync/client';
 import { timeAgo } from '@/lib/time';
-
-interface WorkspaceOption {
-  id: string;
-  name: string;
-}
+import { fileToImage } from '@/lib/image';
+import { COLOR_OPTIONS } from '@/lib/tabColors';
+import { colorFor } from './Favicon';
 
 interface Props {
   connection: Connection | null;
-  workspaces: WorkspaceOption[];
   settings: ServerSettings | null;
   invites: Invite[];
   onConnect: () => void;
   onDisconnect: () => void;
   onToggleRegistration: (open: boolean) => void;
-  onLoadInvites: (workspaceId: string) => void;
-  onCreateInvite: (workspaceId: string, role: 'editor' | 'viewer') => void;
+  onCreateInvite: () => void;
+  onCopyInvite: (link: string | null) => void;
   onRevokeInvite: (code: string) => void;
+  /** Nombre, color e icono del servidor (solo administrador). */
+  onChangeIdentity: (changes: {
+    serverName?: string;
+    serverColor?: string | null;
+    serverLogo?: string | null;
+  }) => void;
   /** Filas que el servidor rechaza (y el detalle del fallo, si lo hay). */
   problem: { count: number; label: string; message?: string } | null;
   /** Mesas que solo existen en este navegador. */
@@ -27,41 +30,47 @@ interface Props {
   onResetCache: () => void;
 }
 
-/** Ajustes → Servidor: conexión, estado y (si eres admin) invitaciones. */
+/** Ajustes → Servidor: conexión, estado e invitaciones. */
 export function ServerSection({
   connection,
-  workspaces,
   settings,
   invites,
   onConnect,
   onDisconnect,
   onToggleRegistration,
-  onLoadInvites,
   onCreateInvite,
+  onCopyInvite,
   onRevokeInvite,
+  onChangeIdentity,
   problem,
   localWorkspaces,
   onRemoveLocalWorkspaces,
   onResetCache,
 }: Props) {
-  const [workspaceId, setWorkspaceId] = useState('');
+  // "hace 2 min" se queda obsoleto si no se refresca: un reloj de 30 s.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const name = settings?.serverName ?? connection?.serverName ?? '';
+  const [draftName, setDraftName] = useState(name);
 
   useEffect(() => {
-    if (!workspaceId && workspaces[0]) {
-      setWorkspaceId(workspaces[0].id);
-    }
-  }, [workspaces, workspaceId]);
+    setDraftName(name);
+  }, [name]);
 
-  useEffect(() => {
-    if (settings?.isAdmin && workspaceId) onLoadInvites(workspaceId);
-  }, [settings?.isAdmin, workspaceId, onLoadInvites]);
+  const [palette, setPalette] = useState(false);
+  const isAdmin = settings?.isAdmin === true;
+  const updated = timeAgo(connection?.lastSyncAt ?? null, now);
 
   if (!connection) {
     return (
       <>
         <p className="settings-note">
-          Tabbitat funciona sin cuenta. Si quieres que tus pestañas estén en varios navegadores o
-          compartir una mesa con alguien, conecta tu propio servidor.
+          Tabbitat necesita un servidor: ahí viven tus pestañas y desde ahí las ven todos tus
+          navegadores.
         </p>
         <div className="settings-row">
           <div className="settings-row-text">
@@ -80,24 +89,102 @@ export function ServerSection({
     );
   }
 
-  // "hace 2 min" se queda obsoleto si no se refresca: un reloj de 30 s.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const updated = timeAgo(connection.lastSyncAt, now);
-
   return (
     <>
       <div className="profile-row">
-        <span className="workspace-chip is-big" style={{ background: 'var(--accent)' }} aria-hidden="true" />
+        {settings?.serverLogo ? (
+          <img className="workspace-logo is-big" src={settings.serverLogo} alt="" />
+        ) : (
+          <span
+            className="workspace-chip is-big"
+            style={{ background: settings?.serverColor ?? colorFor(name || 'Tabbitat') }}
+            aria-hidden="true"
+          />
+        )}
         <div className="profile-text">
-          <strong>{connection.serverName}</strong>
+          <strong>{name}</strong>
           <span>{connection.serverUrl}</span>
         </div>
+        {isAdmin && (
+          <label className="button ghost">
+            Cambiar icono
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void fileToImage(file)
+                  .then((serverLogo) => onChangeIdentity({ serverLogo }))
+                  .catch(() => undefined);
+              }}
+            />
+          </label>
+        )}
       </div>
+
+      {isAdmin && (
+        <>
+          {settings?.serverLogo ? (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => onChangeIdentity({ serverLogo: null })}
+            >
+              Quitar icono
+            </button>
+          ) : (
+            <button type="button" className="link-button" onClick={() => setPalette((open) => !open)}>
+              {palette ? 'Ocultar colores' : 'Elegir color'}
+            </button>
+          )}
+
+          {palette && !settings?.serverLogo && (
+            <div className="space-palette">
+              <button
+                type="button"
+                className={`swatch-btn is-none${!settings?.serverColor ? ' is-checked' : ''}`}
+                title="Sin color"
+                onClick={() => {
+                  onChangeIdentity({ serverColor: null });
+                  setPalette(false);
+                }}
+              >
+                <span className="swatch is-none" aria-hidden="true" />
+              </button>
+              {COLOR_OPTIONS.map((option) => (
+                <button
+                  key={option.hex}
+                  type="button"
+                  className={`swatch-btn${settings?.serverColor === option.hex ? ' is-checked' : ''}`}
+                  title={option.label}
+                  onClick={() => {
+                    onChangeIdentity({ serverColor: option.hex });
+                    setPalette(false);
+                  }}
+                >
+                  <span className="swatch" style={{ background: option.hex }} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <label className="field">
+            <span>Nombre del servidor</span>
+            <input
+              value={draftName}
+              onChange={(event) => setDraftName(event.target.value)}
+              onBlur={() => {
+                const trimmed = draftName.trim();
+                if (trimmed && trimmed !== name) onChangeIdentity({ serverName: trimmed });
+                else setDraftName(name);
+              }}
+            />
+          </label>
+        </>
+      )}
 
       <div className="settings-row">
         <div className="settings-row-text">
@@ -153,24 +240,24 @@ export function ServerSection({
         </>
       )}
 
-      {settings?.isAdmin && (
+      {isAdmin && (
         <>
           <h3 className="settings-sub">Administración</h3>
 
           <div className="settings-row">
             <div className="settings-row-text">
-              <strong>Permitir registro libre</strong>
+              <strong>Dejar que cualquiera cree una cuenta</strong>
               <span>
-                Si lo apagas, solo podrán entrar con una invitación. Ahora mismo:{' '}
-                {settings.registrationOpen ? 'abierto' : 'cerrado'}.
+                Si está apagado (recomendado), solo entra quien tenga una invitación. Ahora mismo:{' '}
+                {settings?.registrationOpen ? 'cualquiera' : 'solo con invitación'}.
               </span>
             </div>
             <button
               type="button"
-              className={`toggle${settings.registrationOpen ? ' is-on' : ''}`}
+              className={`toggle${settings?.registrationOpen ? ' is-on' : ''}`}
               role="switch"
-              aria-checked={settings.registrationOpen}
-              onClick={() => onToggleRegistration(!settings.registrationOpen)}
+              aria-checked={settings?.registrationOpen === true}
+              onClick={() => onToggleRegistration(!settings?.registrationOpen)}
             >
               <span />
             </button>
@@ -178,50 +265,45 @@ export function ServerSection({
 
           <div className="settings-row">
             <div className="settings-row-text">
-              <strong>Invitar a alguien</strong>
-              <span>Se genera un enlace para que lo mandes por donde quieras.</span>
+              <strong>Invitar al servidor</strong>
+              <span>
+                Se genera un enlace para enviar y la persona crea su cuenta. Es solo para entrar al
+                servidor: tendrá su propia mesa y no verá las tuyas.
+              </span>
             </div>
-            <div className="invite-actions">
-              {workspaces.length > 1 && (
-                <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
-                  {workspaces.map((workspace) => (
-                    <option key={workspace.id} value={workspace.id}>
-                      {workspace.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button
-                type="button"
-                className="button ghost"
-                disabled={!workspaceId}
-                onClick={() => onCreateInvite(workspaceId, 'editor')}
-              >
-                Crear invitación
-              </button>
-            </div>
+            <button type="button" className="button" onClick={onCreateInvite}>
+              Crear invitación
+            </button>
           </div>
 
           {invites.length > 0 && (
-            <ul className="tag-list">
-              {invites.map((invite) => (
-                <li key={invite.code ?? invite.expiresAt} className="tag-row">
-                  <span className="tag-name">{invite.email ?? 'Sin correo'}</span>
-                  <span className="tag-usage">{invite.role === 'viewer' ? 'solo lectura' : 'editor'}</span>
-                  {invite.link && (
-                    <button
-                      type="button"
-                      className="button ghost"
-                      onClick={() => void navigator.clipboard.writeText(invite.link!)}
-                    >
-                      Copiar enlace
-                    </button>
-                  )}
+            <ul className="invite-list">
+              {invites.map((invite, index) => (
+                <li key={invite.code ?? invite.expiresAt} className="invite-row">
+                  <div className="invite-text">
+                    <strong>Invitación {String(index + 1).padStart(2, '0')}</strong>
+                    <span>
+                      {invite.email ?? 'Sin correo'} · caduca{' '}
+                      {new Date(invite.expiresAt).toLocaleDateString('es', {
+                        day: 'numeric',
+                        month: 'short',
+                      })}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="button ghost invite-copy"
+                    onClick={() => onCopyInvite(invite.link)}
+                  >
+                    Copiar enlace
+                  </button>
+
                   {invite.code && (
                     <button
                       type="button"
                       className="ghost-icon danger"
-                      title="Revocar"
+                      title="Revocar invitación"
                       onClick={() => onRevokeInvite(invite.code!)}
                     >
                       ✕

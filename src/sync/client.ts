@@ -35,6 +35,9 @@ export interface LoginResult {
 
 export interface ServerSettings {
   serverName: string;
+  /** Color e icono del servidor: los ve todo el que se conecta. */
+  serverColor?: string | null;
+  serverLogo?: string | null;
   registrationOpen: boolean;
   isAdmin: boolean;
   publicUrl: string;
@@ -43,7 +46,9 @@ export interface ServerSettings {
 export interface Invite {
   code: string | null;
   email: string | null;
-  role: string;
+  /** Solo en invitaciones a una mesa; las del servidor no llevan rol. */
+  role?: string;
+  createdAt?: number;
   expiresAt: number;
   link: string | null;
 }
@@ -169,6 +174,17 @@ export const server = {
       token,
     ),
 
+  /** Nombre, color e icono del servidor (solo administrador). */
+  setServerIdentity: (
+    url: string,
+    token: string,
+    changes: { serverName?: string; serverColor?: string | null; serverLogo?: string | null },
+  ) =>
+    request<ServerSettings>(url, '/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    }, token),
+
   setRegistrationOpen: (url: string, token: string, open: boolean) =>
     request<{ registrationOpen: boolean }>(
       url,
@@ -177,14 +193,15 @@ export const server = {
       token,
     ),
 
-  invites: (url: string, token: string, workspaceId: string) =>
-    request<{ invites: Invite[] }>(url, `/workspaces/${workspaceId}/invites`, {}, token),
+  /** Invitaciones al servidor: solo crean cuenta, no dan acceso a mesas. */
+  invites: (url: string, token: string) =>
+    request<{ invites: Invite[] }>(url, '/invites', {}, token),
 
-  createInvite: (url: string, token: string, workspaceId: string, role: 'editor' | 'viewer', email?: string) =>
-    request<{ code: string; role: string; expiresAt: number }>(
+  createInvite: (url: string, token: string, email?: string) =>
+    request<{ code: string; expiresAt: number; link: string }>(
       url,
-      `/workspaces/${workspaceId}/invites`,
-      { method: 'POST', body: JSON.stringify({ role, email }) },
+      '/invites',
+      { method: 'POST', body: JSON.stringify({ email }) },
       token,
     ),
 

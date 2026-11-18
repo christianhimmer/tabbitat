@@ -74,6 +74,23 @@ create table if not exists invites (
   accepted_at  integer
 );
 
+/* Invitaciones para crear una cuenta en el servidor.
+ *
+ * No dan acceso a ninguna mesa: solo dejan registrarse. Quien entra tiene su
+ * propia cuenta y su propia mesa, y el administrador del servidor sigue siendo
+ * quien lo creó (ADR-056).
+ */
+create table if not exists server_invites (
+  code_hash   text primary key,
+  code        text,
+  email       text,
+  created_by  text not null references users(id) on delete cascade,
+  created_at  integer not null,
+  expires_at  integer not null,
+  accepted_by text references users(id),
+  accepted_at integer
+);
+
 create table if not exists spaces (
   id           text primary key,
   workspace_id text not null references workspaces(id) on delete cascade,

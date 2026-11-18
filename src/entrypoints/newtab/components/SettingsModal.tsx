@@ -157,7 +157,7 @@ function ProfileSection({ profile, onProfile }: Props) {
         )}
         <div className="profile-text">
           <strong>{profile.name || 'Sin nombre'}</strong>
-          <span>Sin cuenta: tus datos viven solo en este navegador.</span>
+          <span>Tu perfil vive en la cuenta: se ve igual en todos tus navegadores.</span>
         </div>
         <label className="button ghost">
           Cambiar foto
@@ -411,7 +411,7 @@ function WorkspaceSection({ workspace, onWorkspace, onDeleteWorkspace, onExport,
         )}
         <div className="profile-text">
           <strong>{workspace?.name ?? 'Sin mesa'}</strong>
-          <span>Solo en este navegador hasta que exista el servidor.</span>
+          <span>Se sincroniza con todos tus navegadores.</span>
         </div>
         <label className="button ghost">
           Cambiar logo

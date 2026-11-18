@@ -1140,12 +1140,10 @@ export default function App() {
     try {
       const [info, list] = await Promise.all([
         server.settings(target.serverUrl, target.token),
-        connectedWorkspaces.length > 0
-          ? server
-              .invites(target.serverUrl, target.token, connectedWorkspaces[0]!.id)
-              .then((result) => result.invites)
-              .catch(() => [] as Invite[])
-          : Promise.resolve([] as Invite[]),
+        server
+          .invites(target.serverUrl, target.token)
+          .then((result) => result.invites)
+          .catch(() => [] as Invite[]),
       ]);
       setServerSettings(info);
       setInvites(list);
@@ -1327,30 +1325,71 @@ export default function App() {
     setToast(result.registrationOpen ? 'Registro abierto' : 'Registro cerrado');
   };
 
-  const loadInvites = useCallback(
-    async (targetWorkspaceId: string) => {
-      if (!connection) return;
-      const result = await server
-        .invites(connection.serverUrl, connection.token, targetWorkspaceId)
-        .catch(() => ({ invites: [] as Invite[] }));
-      setInvites(result.invites);
-    },
-    [connection?.serverUrl, connection?.token],
-  );
-
-  const createInvite = async (targetWorkspaceId: string, role: 'editor' | 'viewer') => {
+  const loadInvites = useCallback(async () => {
     if (!connection) return;
-    const result = await server.createInvite(connection.serverUrl, connection.token, targetWorkspaceId, role);
-    const link = `${connection.serverUrl}/join/${result.code}`;
-    await navigator.clipboard.writeText(link).catch(() => undefined);
-    setToast('Invitación creada · enlace copiado');
-    await loadInvites(targetWorkspaceId);
+    const result = await server
+      .invites(connection.serverUrl, connection.token)
+      .catch(() => ({ invites: [] as Invite[] }));
+    setInvites(result.invites);
+  }, [connection?.serverUrl, connection?.token]);
+
+  /** Invitación para que alguien cree su cuenta en el servidor. */
+  const createInvite = async () => {
+    if (!connection) return;
+    const result = await server.createInvite(connection.serverUrl, connection.token);
+    await copyText(result.link);
+    await loadInvites();
+  };
+
+  /** Copia un enlace y avisa: el botón tiene que hacer algo visible. */
+  const copyText = async (text: string) => {
+    const ok = await navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => false);
+
+    setToast(ok ? 'Enlace copiado' : 'No se pudo copiar el enlace');
+  };
+
+  const copyInvite = (link: string | null) => {
+    if (!link) return;
+    void copyText(link);
+  };
+
+  /** Nombre, color e icono del servidor. */
+  const changeServerIdentity = async (changes: {
+    serverName?: string;
+    serverColor?: string | null;
+    serverLogo?: string | null;
+  }) => {
+    if (!connection) return;
+
+    try {
+      const result = await server.setServerIdentity(
+        connection.serverUrl,
+        connection.token,
+        changes,
+      );
+
+      setServerSettings((current) => (current ? { ...current, ...result } : result));
+
+      // El nombre también vive en la conexión guardada: la cabecera lo usa.
+      if (changes.serverName && changes.serverName !== connection.serverName) {
+        const next = { ...connection, serverName: changes.serverName };
+        await upsertConnection(next);
+        setConnections(await loadConnections());
+      }
+
+      setToast('Servidor actualizado');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'No se pudo actualizar');
+    }
   };
 
   const revokeInvite = async (code: string) => {
     if (!connection) return;
     await server.revokeInvite(connection.serverUrl, connection.token, code);
-    if (connectedWorkspaces[0]) await loadInvites(connectedWorkspaces[0].id);
+    await loadInvites();
     setToast('Invitación revocada');
   };
 
@@ -1854,7 +1893,6 @@ export default function App() {
           onImport={(file) => void importFile(file)}
           serverProps={{
             connection,
-            workspaces: connectedWorkspaces,
             settings: serverSettings,
             invites,
             problem: syncProblem,
@@ -1864,9 +1902,10 @@ export default function App() {
             },
             onDisconnect: () => void disconnect(),
             onToggleRegistration: (open) => void toggleRegistration(open),
-            onLoadInvites: (id) => void loadInvites(id),
-            onCreateInvite: (id, role) => void createInvite(id, role),
+            onCreateInvite: () => void createInvite(),
+            onCopyInvite: (link) => copyInvite(link),
             onRevokeInvite: (code) => void revokeInvite(code),
+            onChangeIdentity: (changes) => void changeServerIdentity(changes),
             localWorkspaces: workspaces.filter((item) => !item.connectionId && item.deletedAt === null).length,
             onRemoveLocalWorkspaces: () => void removeLocalWorkspaces(),
             onResetCache: () => void resetCache(),
