@@ -69,7 +69,7 @@ import { CollectionToolbar } from './components/CollectionToolbar';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
-import { ExpandIcon, PencilIcon } from './components/icons';
+import { ExpandIcon, PencilIcon, RailExpandIcon } from './components/icons';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { MoveDialog } from './components/MoveDialog';
 import { SelectionBar } from './components/SelectionBar';
@@ -176,6 +176,9 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  // El riel de espacios se puede ocultar, igual que el panel de pestañas: en
+  // una pantalla ancha o al mirar una colección, quita 236 px de en medio.
+  const [railOpen, setRailOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connectionsReady, setConnectionsReady] = useState(false);
@@ -1443,8 +1446,14 @@ export default function App() {
   }
 
   return (
-    <div className={`shell${dragActive ? ' is-dragging' : ''}${panelOpen ? '' : ' is-panel-closed'}`}>
-      <SpaceRail
+    <div
+      className={`shell${dragActive ? ' is-dragging' : ''}${panelOpen ? '' : ' is-panel-closed'}${
+        railOpen ? '' : ' is-rail-closed'
+      }`}
+    >
+      {railOpen ? (
+        <SpaceRail
+        onCollapse={() => setRailOpen(false)}
         workspaces={workspaces}
         workspace={currentWorkspace}
         spaces={spaces}
@@ -1465,7 +1474,23 @@ export default function App() {
         onOpenWorkspace={() => openSettings('workspace')}
         onDeleteWorkspace={() => void removeWorkspace()}
         onMoveSpace={(sourceId, targetId, where) => void moveSpace(sourceId, targetId, where)}
-      />
+        />
+      ) : (
+        // Hueco del mismo tamaño (cero) para que el lienzo no cambie de columna.
+        <div className="rail is-collapsed" aria-hidden="true" />
+      )}
+
+      {!railOpen && (
+        <button
+          type="button"
+          className="rail-reopen"
+          title="Mostrar espacios"
+          aria-label="Mostrar espacios"
+          onClick={() => setRailOpen(true)}
+        >
+          <RailExpandIcon />
+        </button>
+      )}
 
       <main className="canvas">
         <div className="canvas-scroll">

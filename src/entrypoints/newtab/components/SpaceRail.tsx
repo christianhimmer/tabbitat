@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Space, Workspace } from '@/db/types';
 import { colorFor } from './Favicon';
-import { GearIcon } from './icons';
+import { GearIcon, RailCollapseIcon } from './icons';
 
 interface Props {
   workspaces: Workspace[];
@@ -19,6 +19,8 @@ interface Props {
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace: (name: string) => void;
   onMoveSpace: (sourceId: string, targetId: string, where: 'before' | 'after') => void;
+  /** Oculta el riel y deja solo el lienzo. */
+  onCollapse: () => void;
   onSortSpaces: () => void;
   onQuery: (query: string) => void;
   onOpenSettings: () => void;
@@ -45,6 +47,7 @@ export function SpaceRail({
   onSelectWorkspace,
   onCreateWorkspace,
   onMoveSpace,
+  onCollapse,
   onSortSpaces,
   onQuery,
   onOpenSettings,
@@ -93,6 +96,16 @@ export function SpaceRail({
           <i />
         </span>
         <span className="brand-name">Tabbitat</span>
+
+        <button
+          type="button"
+          className="ghost-icon rail-collapse"
+          title="Ocultar espacios"
+          aria-label="Ocultar espacios"
+          onClick={onCollapse}
+        >
+          <RailCollapseIcon />
+        </button>
       </div>
 
       <div className="workspace-wrap">

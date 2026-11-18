@@ -50,6 +50,28 @@ export function CollapseIcon({ className }: Props) {
   );
 }
 
+/** Riel lateral izquierdo con la flecha hacia dentro: ocultar espacios. */
+export function RailCollapseIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="m14 9-3 3 3 3" />
+    </svg>
+  );
+}
+
+/** El mismo riel con la flecha hacia fuera: volver a mostrar espacios. */
+export function RailExpandIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+      <path d="m12 9 3 3-3 3" />
+    </svg>
+  );
+}
+
 /** Flecha hacia dentro: reabrir el panel. */
 export function ExpandIcon({ className }: Props) {
   return (

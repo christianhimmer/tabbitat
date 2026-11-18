@@ -104,12 +104,50 @@ button:disabled {
 
 .shell {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr) 320px;
+  /* Los dos paneles laterales van en variables: cerrarlos es poner 0 y la
+     rejilla no cambia de forma (el lienzo siempre cae en la columna del medio). */
+  --rail-w: 236px;
+  --panel-w: 320px;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--panel-w);
   height: 100%;
 }
 
+.shell.is-rail-closed {
+  --rail-w: 0px;
+}
+
 .shell.is-panel-closed {
-  grid-template-columns: 236px minmax(0, 1fr);
+  --panel-w: 0px;
+}
+
+/* Hueco vacío que ocupa el sitio del riel cuando está cerrado. */
+.rail.is-collapsed {
+  padding: 0;
+  border: 0;
+}
+
+/* Botón para recuperar el riel cuando está cerrado. */
+.rail-reopen {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 76px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0 12px 10px 0;
+  background: var(--panel);
+  color: var(--muted);
+  z-index: 5;
+}
+
+.rail-reopen:hover {
+  background: var(--panel-2);
+  color: var(--text);
 }
 
 /* Botón para recuperar el panel cuando está cerrado. */
@@ -152,6 +190,18 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 0 6px 14px;
+}
+
+/* El botón de cerrar el riel va a la derecha del nombre. */
+.rail-collapse {
+  margin-left: auto;
+  opacity: 0.55;
+  transition: opacity 0.12s ease;
+}
+
+.rail:hover .rail-collapse,
+.rail-collapse:focus-visible {
+  opacity: 1;
 }
 
 .brand-mark {
@@ -1878,13 +1928,15 @@ button:disabled {
 
 @media (max-width: 1180px) {
   .shell {
-    grid-template-columns: 210px minmax(0, 1fr) 280px;
+    --rail-w: 210px;
+    --panel-w: 280px;
   }
 }
 
 @media (max-width: 980px) {
   .shell {
-    grid-template-columns: 200px minmax(0, 1fr);
+    --rail-w: 200px;
+    --panel-w: 0px;
   }
   .tabs-panel {
     display: none;

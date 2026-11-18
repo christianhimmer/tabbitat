@@ -9,6 +9,8 @@ todos tus navegadores con **tu propio servidor**.
   (lee de su caché) y sincroniza al volver.
 - Código MIT, servidor incluido.
 
+![Tabbitat: espacios a la izquierda, colecciones con sus pestañas y etiquetas a la derecha](docs/capturas/principal.png)
+
 > **Necesitas dos cosas**: el **servidor** (un contenedor Docker) y la
 > **extensión** (Chrome, Edge, Comet o Firefox). La extensión **no funciona
 > sola**: está pensada para que tus datos vivan en tu servidor.
@@ -284,6 +286,8 @@ Detalles de las invitaciones:
 | Guardar una sola pestaña abierta | Arrástrala desde el panel a una colección |
 | Buscar | `/` o escribe en la barra superior |
 | Cambiar de espacio | `Alt+]` / `Alt+[` |
+| Ocultar la lista de espacios | Icono junto a **Tabbitat** (vuelve con la pestaña del borde izquierdo) |
+| Ocultar el panel de pestañas | Icono en la cabecera del panel |
 | Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown** y etiquetas |
 | Etiquetas | Se escriben y filtran al momento; si no existe, se crea |
 | Sesiones | Guarda una ventana entera y restáurala cuando quieras |
@@ -368,6 +372,11 @@ permiso del dominio.
 **En Firefox, "conectar" no hace nada.**
 Asegúrate de haber aceptado el aviso de permisos. Firefox solo lo concede si
 pulsas el botón (no vale automatizarlo).
+
+**Sale una barra con el nombre "Tabbitat" y un botón "Personalizar Chrome".**
+No es nuestra: es el aviso de Chrome cuando una extensión ocupa la pestaña nueva.
+Se quita con **clic derecho sobre la barra**, o en *Personalizar Chrome* →
+desactivar *Mostrar pie de página*.
 
 **"Todo al día" pero en otro navegador no aparece nada.**
 Ese navegador no está conectado a la misma mesa, o la sesión caducó
