@@ -126,51 +126,50 @@ button:disabled {
   border: 0;
 }
 
-/* Botón para recuperar el riel cuando está cerrado. */
-.rail-reopen {
+/* -------------------------------- Pestañas de los bordes (abrir paneles) -- */
+
+/*
+ * Se pueden arrastrar arriba y abajo y se quedan donde las dejas. El `top` lo
+ * pone React en porcentaje y el `translateY` centra la pestaña en esa altura.
+ */
+.edge-tab {
   position: fixed;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
+  z-index: 5;
   display: grid;
   place-items: center;
   width: 26px;
   height: 76px;
   padding: 0;
   border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  transform: translateY(-50%);
+  cursor: grab;
+  /* Sin esto, en pantallas táctiles el navegador intenta desplazar la página. */
+  touch-action: none;
+  user-select: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.edge-tab.is-left {
+  left: 0;
   border-left: 0;
   border-radius: 0 12px 10px 0;
-  background: var(--panel);
-  color: var(--muted);
-  z-index: 5;
 }
 
-.rail-reopen:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-/* Botón para recuperar el panel cuando está cerrado. */
-.panel-reopen {
-  position: fixed;
-  top: 50%;
+.edge-tab.is-right {
   right: 0;
-  transform: translateY(-50%);
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 76px;
-  padding: 0;
-  border: 1px solid var(--border);
   border-right: 0;
   border-radius: 12px 0 0 10px;
-  background: var(--panel);
-  color: var(--muted);
 }
 
-.panel-reopen:hover {
+.edge-tab:hover {
   background: var(--panel-2);
   color: var(--text);
+}
+
+.edge-tab:active {
+  cursor: grabbing;
 }
 
 /* ---------------------------------------------------------------- Riel -- */

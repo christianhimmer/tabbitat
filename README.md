@@ -288,6 +288,7 @@ Detalles de las invitaciones:
 | Cambiar de espacio | `Alt+]` / `Alt+[` |
 | Ocultar la lista de espacios | Icono junto a **Tabbitat** (vuelve con la pestaña del borde izquierdo) |
 | Ocultar el panel de pestañas | Icono en la cabecera del panel |
+| Mover esas dos pestañas | Arrástralas por el borde: se quedan donde las dejas |
 | Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown** y etiquetas |
 | Etiquetas | Se escriben y filtran al momento; si no existe, se crea |
 | Sesiones | Guarda una ventana entera y restáurala cuando quieras |

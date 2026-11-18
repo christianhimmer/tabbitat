@@ -20,6 +20,10 @@ export interface UiPrefs {
   theme: ThemeMode;
   /** Abrir las pestañas guardadas en segundo plano. */
   openInBackground: boolean;
+  /** Altura de la pestaña del riel, en % del alto de la ventana. */
+  railTabTop: number;
+  /** Altura de la pestaña del panel de pestañas, en % del alto. */
+  panelTabTop: number;
 }
 
 const PREFS_KEY = 'ui.prefs';
@@ -33,6 +37,14 @@ export const DEFAULT_PREFS: UiPrefs = {
   colorFilter: null,
   theme: 'auto',
   openInBackground: true,
+  railTabTop: 50,
+  panelTabTop: 50,
+};
+
+/** Que una pestaña lateral no acabe pegada al borde de la pantalla. */
+const clampTop = (value: unknown, fallback: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(94, Math.max(6, value));
 };
 
 export async function loadPrefs(): Promise<UiPrefs> {
@@ -55,6 +67,8 @@ export async function loadPrefs(): Promise<UiPrefs> {
     colorFilter: color,
     theme,
     openInBackground: typeof raw.openInBackground === 'boolean' ? raw.openInBackground : true,
+    railTabTop: clampTop(raw.railTabTop, DEFAULT_PREFS.railTabTop),
+    panelTabTop: clampTop(raw.panelTabTop, DEFAULT_PREFS.panelTabTop),
   };
 }
 

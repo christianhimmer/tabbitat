@@ -40,14 +40,34 @@ describe('preferencias del tablero', () => {
   });
 
   it('guarda y recupera orden, vista y filtro', async () => {
-    await savePrefs({ order: 'alpha', view: 'list', colorFilter: '#3ba55d', theme: 'dark', openInBackground: false });
+    await savePrefs({
+      order: 'alpha',
+      view: 'list',
+      colorFilter: '#3ba55d',
+      theme: 'dark',
+      openInBackground: false,
+      railTabTop: 20,
+      panelTabTop: 80,
+    });
     expect(await loadPrefs()).toEqual({
       order: 'alpha',
       view: 'list',
       colorFilter: '#3ba55d',
       theme: 'dark',
       openInBackground: false,
+      railTabTop: 20,
+      panelTabTop: 80,
     });
+  });
+
+  it('deja las pestañas laterales dentro de la pantalla', async () => {
+    await db.meta.put({
+      key: 'ui.prefs',
+      value: { railTabTop: 99, panelTabTop: -5 },
+    });
+    const prefs = await loadPrefs();
+    expect(prefs.railTabTop).toBe(94);
+    expect(prefs.panelTabTop).toBe(6);
   });
 
   it('descarta valores inválidos sin romper', async () => {

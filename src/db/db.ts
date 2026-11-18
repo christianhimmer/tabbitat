@@ -105,6 +105,10 @@ function installWriteMiddleware(): void {
       table: (name: string) => {
         const table = down.table(name);
 
+        // `meta` son preferencias y cursores de este navegador: no se suben a
+        // ningún sitio, así que no tiene sentido avisar de que cambiaron.
+        if (name === 'meta') return table;
+
         return {
           ...table,
           mutate: (request) => {

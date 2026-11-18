@@ -71,6 +71,7 @@ import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
 import { ExpandIcon, PencilIcon, RailExpandIcon } from './components/icons';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { EdgeTab } from './components/EdgeTab';
 import { MoveDialog } from './components/MoveDialog';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportDialog } from './components/ExportDialog';
@@ -179,6 +180,12 @@ export default function App() {
   // El riel de espacios se puede ocultar, igual que el panel de pestañas: en
   // una pantalla ancha o al mirar una colección, quita 236 px de en medio.
   const [railOpen, setRailOpen] = useState(true);
+  // Altura de las pestañas de los bordes (porcentaje del alto de la ventana).
+  const [railTabTop, setRailTabTop] = useState(50);
+  const [panelTabTop, setPanelTabTop] = useState(50);
+  /** Última posición conocida, para guardarla al soltar sin esperar. */
+  const tabPosRef = useRef({ rail: 50, panel: 50 });
+  tabPosRef.current = { rail: railTabTop, panel: panelTabTop };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connectionsReady, setConnectionsReady] = useState(false);
@@ -322,13 +329,45 @@ export default function App() {
       setColorFilter(prefs.colorFilter);
       setTheme(prefs.theme);
       setOpenInBackground(prefs.openInBackground);
+      setRailTabTop(prefs.railTabTop);
+      setPanelTabTop(prefs.panelTabTop);
       setPrefsReady(true);
     });
   }, []);
 
+  // Se guarda con un respiro: arrastrar una pestaña lateral cambia el valor
+  // decenas de veces por segundo y no hace falta escribir tanto.
   useEffect(() => {
-    if (prefsReady) void savePrefs({ order, view, colorFilter, theme, openInBackground });
-  }, [order, view, colorFilter, theme, openInBackground, prefsReady]);
+    if (!prefsReady) return;
+
+    const timer = window.setTimeout(() => {
+      void savePrefs({
+        order,
+        view,
+        colorFilter,
+        theme,
+        openInBackground,
+        railTabTop,
+        panelTabTop,
+      });
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [order, view, colorFilter, theme, openInBackground, railTabTop, panelTabTop, prefsReady]);
+
+  /** Guarda ya (al soltar una pestaña lateral): no espera al respiro. */
+  const flushTabPositions = () => {
+    if (!prefsReady) return;
+    void savePrefs({
+      order,
+      view,
+      colorFilter,
+      theme,
+      openInBackground,
+      railTabTop: tabPosRef.current.rail,
+      panelTabTop: tabPosRef.current.panel,
+    });
+  };
 
   useEffect(() => {
     void loadProfile().then(setProfile);
@@ -1481,15 +1520,16 @@ export default function App() {
       )}
 
       {!railOpen && (
-        <button
-          type="button"
-          className="rail-reopen"
+        <EdgeTab
+          side="left"
           title="Mostrar espacios"
-          aria-label="Mostrar espacios"
-          onClick={() => setRailOpen(true)}
+          top={railTabTop}
+          onMove={setRailTabTop}
+          onMoveEnd={flushTabPositions}
+          onOpen={() => setRailOpen(true)}
         >
           <RailExpandIcon />
-        </button>
+        </EdgeTab>
       )}
 
       <main className="canvas">
@@ -1712,14 +1752,16 @@ export default function App() {
           onSaveGroup={(name, color, tabs) => void saveGroupAsCollection(name, color, tabs)}
         />
       ) : (
-        <button
-          type="button"
-          className="panel-reopen"
+        <EdgeTab
+          side="right"
           title="Abrir pestañas"
-          onClick={() => setPanelOpen(true)}
+          top={panelTabTop}
+          onMove={setPanelTabTop}
+          onMoveEnd={flushTabPositions}
+          onOpen={() => setPanelOpen(true)}
         >
           <ExpandIcon />
-        </button>
+        </EdgeTab>
       )}
 
       {editing && (
