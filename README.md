@@ -23,7 +23,7 @@ todos tus navegadores con **tu propio servidor**.
 2. [Instalar el servidor](#instalar-el-servidor)
 3. [Instalar la extensión](#instalar-la-extensión)
 4. [Conectar la extensión](#conectar-la-extensión)
-5. [Compartir con otras personas](#compartir-con-otras-personas)
+5. [Invitar a otras personas](#invitar-a-otras-personas)
 6. [Uso diario](#uso-diario)
 7. [Desarrollo](#desarrollo)
 8. [Problemas frecuentes](#problemas-frecuentes)
@@ -252,27 +252,30 @@ contraseña**. Aparece todo en segundos.
 
 ---
 
-## Compartir con otras personas
+## Invitar a otras personas
 
-El servidor es de varios usuarios: cada persona tiene su cuenta y ve solo las
-mesas a las que la invitas.
+El servidor admite varias cuentas, pero **cada persona tiene su propia mesa de
+trabajo**: nadie ve las pestañas de nadie. Las invitaciones sirven para que
+alguien pueda **crear su cuenta**, no para compartir tus mesas.
 
-1. La persona necesita una cuenta. Con `ALLOW_REGISTRATION=false` (por defecto)
-   **solo entra por invitación**.
-2. Tú, como dueño de la mesa: **Ajustes → Servidor → Invitaciones**.
-3. Elige el rol y pulsa **Crear invitación**:
-   - **Editor**: puede añadir, editar y borrar.
-   - **Lector**: solo mira. No puede cambiar nada.
-4. El enlace se copia solo. Se lo pasas por donde quieras.
-5. La persona abre el enlace (`https://tu-servidor/join/CODIGO`), crea su cuenta
-   y entra directamente en la mesa.
+1. Con `ALLOW_REGISTRATION=false` (por defecto) **solo entra quien tenga una
+   invitación**.
+2. Tú, como administrador del servidor: **Ajustes → Servidor → Invitar al
+   servidor**.
+3. Pulsa **Crear invitación**: se genera un enlace y se copia al portapapeles
+   (verás el aviso *"Enlace copiado"*).
+4. Se lo pasas por donde quieras. La persona abre
+   `https://tu-servidor/join/CODIGO`, instala la extensión, crea su cuenta y
+   empieza con su mesa vacía.
 
-Detalles de las invitaciones:
+Detalles:
 
 - Caducan a los **14 días** y son de **un solo uso**.
-- Se pueden revocar antes de que se usen (**Ajustes → Servidor**).
-- Las **etiquetas son privadas**: cada persona tiene las suyas, aunque vea las
-  mismas pestañas. Dos personas pueden etiquetar la misma pestaña sin pisarse.
+- Se pueden revocar antes de que se usen (**Ajustes → Servidor**, la ✕ de cada
+  invitación). La lista las numera: *Invitación 01*, *02*…
+- Quien entra es **dueño de su cuenta y de su mesa**, pero **no** administrador
+  del servidor: ese es el primero que se registró.
+- Lo único que se comparte es el servidor (el espacio en disco). Nada de datos.
 
 ---
 
