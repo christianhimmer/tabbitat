@@ -312,7 +312,7 @@ escribir en él. Las **etiquetas siguen siendo privadas** de cada persona.
 | Ocultar el panel de pestañas | Icono en la cabecera del panel |
 | Mover esas dos pestañas | Arrástralas por el borde: se quedan donde las dejas |
 | Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown** y etiquetas |
-| Etiquetas | Se escriben y filtran al momento; si no existe, se crea |
+| Etiquetas | De la mesa: las mismas en todos los espacios. Se escriben y filtran al momento; si no existe, se crea |
 | Sesiones | Guarda una ventana entera y restáurala cuando quieras |
 | Respaldo | Ajustes → Datos → **Exportar** (JSON abierto) |
 | Importar | Ajustes → Datos → **Importar**: JSON propio, export de Toby, marcadores HTML (Chrome, Raindrop) |
