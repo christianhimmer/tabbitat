@@ -74,11 +74,46 @@ export function workspaceIdsOf(userId: string): string[] {
   ).map((row) => row.id);
 }
 
-export function roleIn(workspaceId: string, userId: string): 'owner' | 'editor' | 'viewer' | null {
+export type Role = 'owner' | 'admin' | 'member';
+
+export function roleIn(workspaceId: string, userId: string): Role | null {
   const row = db
     .prepare('select role from memberships where workspace_id = ? and user_id = ?')
-    .get(workspaceId, userId) as { role: 'owner' | 'editor' | 'viewer' } | undefined;
+    .get(workspaceId, userId) as { role: Role } | undefined;
   return row?.role ?? null;
+}
+
+/** Papel y si tiene los espacios limitados a los que se le dieron. */
+export function accessIn(
+  workspaceId: string,
+  userId: string,
+): { role: Role; restricted: boolean } | null {
+  const row = db
+    .prepare('select role, restricted from memberships where workspace_id = ? and user_id = ?')
+    .get(workspaceId, userId) as { role: Role; restricted: number } | undefined;
+
+  if (!row) return null;
+  return { role: row.role, restricted: row.restricted === 1 };
+}
+
+/** ¿Puede este miembro ver (y tocar) ese espacio? */
+function spaceAllowed(spaceId: string, userId: string): boolean {
+  const space = db.prepare('select workspace_id as id from spaces where id = ?').get(spaceId) as
+    | { id: string }
+    | undefined;
+
+  // Un espacio que aún no existe se puede crear: es nuevo y suyo.
+  if (!space) return true;
+
+  const access = accessIn(space.id, userId);
+  if (!access) return false;
+  if (access.role !== 'member' || !access.restricted) return true;
+
+  return Boolean(
+    db
+      .prepare('select 1 from space_members where space_id = ? and user_id = ?')
+      .get(spaceId, userId),
+  );
 }
 
 function workspaceOfSpace(spaceId: string): string | null {
@@ -113,11 +148,60 @@ export function profileOf(userId: string) {
 export function pullChanges(userId: string, cursor: number, limit: number) {
   const me = profileOf(userId);
   const workspaceIds = workspaceIdsOf(userId);
+
   if (workspaceIds.length === 0) {
     return { cursor: currentSeq(), changes: [] as Change[], me };
   }
 
-  const inWorkspaces = workspaceIds.map(() => '?').join(',');
+  /*
+   * Un miembro «limitado» solo recibe los espacios que le dieron. El dueño y
+   * los admins los ven todos, y un miembro sin límites también.
+   */
+  const memberships = db
+    .prepare('select workspace_id, role, restricted from memberships where user_id = ?')
+    .all(userId) as Array<{ workspace_id: string; role: Role; restricted: number }>;
+
+  const full = memberships
+    .filter((row) => row.role !== 'member' || row.restricted === 0)
+    .map((row) => row.workspace_id);
+
+  const limited = memberships
+    .filter((row) => row.role === 'member' && row.restricted === 1)
+    .map((row) => row.workspace_id);
+
+  const allowedSpaces = limited.length
+    ? (
+        db
+          .prepare(
+            `select s.id from spaces s
+               join space_members sm on sm.space_id = s.id and sm.user_id = ?
+              where s.workspace_id in (${limited.map(() => '?').join(',')})`,
+          )
+          .all(userId, ...limited) as Array<{ id: string }>
+      ).map((row) => row.id)
+    : [];
+
+  // Condición sobre un espacio (por su id).
+  const spaceClause = [
+    full.length ? `workspace_id in (${full.map(() => '?').join(',')})` : null,
+    allowedSpaces.length ? `id in (${allowedSpaces.map(() => '?').join(',')})` : null,
+  ]
+    .filter(Boolean)
+    .join(' or ');
+
+  const spaceParams = [...full, ...allowedSpaces];
+  if (!spaceClause) {
+    return { cursor: currentSeq(), changes: [] as Change[], me };
+  }
+
+  // Para listas, tarjetas y etiquetas la condición va sobre su espacio.
+  const childClause = [
+    full.length ? `s.workspace_id in (${full.map(() => '?').join(',')})` : null,
+    allowedSpaces.length ? `s.id in (${allowedSpaces.map(() => '?').join(',')})` : null,
+  ]
+    .filter(Boolean)
+    .join(' or ');
+
   const changes: Change[] = [];
   let maxSeq = cursor;
 
@@ -133,7 +217,8 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
     'workspace',
     db
       .prepare(
-        `select * from workspaces where id in (${inWorkspaces}) and server_seq > ? order by server_seq limit ?`,
+        `select * from workspaces where id in (${workspaceIds.map(() => '?').join(',')})
+            and server_seq > ? order by server_seq limit ?`,
       )
       .all(...workspaceIds, cursor, limit) as Array<Record<string, unknown>>,
   );
@@ -142,9 +227,10 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
     'space',
     db
       .prepare(
-        `select * from spaces where workspace_id in (${inWorkspaces}) and server_seq > ? order by server_seq limit ?`,
+        `select * from spaces where (${spaceClause}) and server_seq > ?
+          order by server_seq limit ?`,
       )
-      .all(...workspaceIds, cursor, limit) as Array<Record<string, unknown>>,
+      .all(...spaceParams, cursor, limit) as Array<Record<string, unknown>>,
   );
 
   push(
@@ -152,10 +238,10 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
     db
       .prepare(
         `select l.* from lists l join spaces s on s.id = l.space_id
-          where s.workspace_id in (${inWorkspaces}) and l.server_seq > ?
+          where (${childClause}) and l.server_seq > ?
           order by l.server_seq limit ?`,
       )
-      .all(...workspaceIds, cursor, limit) as Array<Record<string, unknown>>,
+      .all(...spaceParams, cursor, limit) as Array<Record<string, unknown>>,
   );
 
   push(
@@ -163,10 +249,10 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
     db
       .prepare(
         `select c.* from cards c join spaces s on s.id = c.space_id
-          where s.workspace_id in (${inWorkspaces}) and c.server_seq > ?
+          where (${childClause}) and c.server_seq > ?
           order by c.server_seq limit ?`,
       )
-      .all(...workspaceIds, cursor, limit) as Array<Record<string, unknown>>,
+      .all(...spaceParams, cursor, limit) as Array<Record<string, unknown>>,
   );
 
   // Las etiquetas son privadas: solo viajan las del propio usuario.
@@ -175,14 +261,31 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
     db
       .prepare(
         `select l.* from labels l join spaces s on s.id = l.space_id
-          where s.workspace_id in (${inWorkspaces}) and l.owner_id = ? and l.server_seq > ?
+          where (${childClause}) and l.owner_id = ? and l.server_seq > ?
           order by l.server_seq limit ?`,
       )
-      .all(...workspaceIds, userId, cursor, limit) as Array<Record<string, unknown>>,
+      .all(...spaceParams, userId, cursor, limit) as Array<Record<string, unknown>>,
   );
 
+  /*
+   * Espacios que esta persona no debería tener: los de una mesa donde está
+   * limitada y que no le dieron. El cliente los borra de su copia local; si no,
+   * seguiría viendo lo que vio antes de quitarle el acceso.
+   */
+  const hidden = limited.length
+    ? (
+        db
+          .prepare(
+            `select id from spaces
+              where workspace_id in (${limited.map(() => '?').join(',')})
+              ${allowedSpaces.length ? `and id not in (${allowedSpaces.map(() => '?').join(',')})` : ''}`,
+          )
+          .all(...limited, ...allowedSpaces) as Array<{ id: string }>
+      ).map((row) => row.id)
+    : [];
+
   const exhausted = changes.length < limit;
-  return { cursor: exhausted ? Math.max(maxSeq, cursor) : maxSeq, changes, me };
+  return { cursor: exhausted ? Math.max(maxSeq, cursor) : maxSeq, changes, me, hidden };
 }
 
 export interface PushResult {
@@ -256,8 +359,10 @@ export function pushChanges(userId: string, incoming: Change[]): PushResult {
         continue;
       }
 
-      if (role === 'viewer') {
-        record(false, 'viewer');
+      // Sin acceso a ese espacio no se puede escribir en él.
+      const spaceId = String(change.data?.space_id ?? '');
+      if (spaceId && !spaceAllowed(spaceId, userId)) {
+        record(false, 'no-access');
         continue;
       }
 

@@ -151,22 +151,21 @@ export function ServerSection({
                   onChangeIdentity({ serverColor: null });
                   setPalette(false);
                 }}
-              >
-                <span className="swatch is-none" aria-hidden="true" />
-              </button>
+              />
               {COLOR_OPTIONS.map((option) => (
                 <button
-                  key={option.hex}
+                  key={option.name}
                   type="button"
                   className={`swatch-btn${settings?.serverColor === option.hex ? ' is-checked' : ''}`}
                   title={option.label}
+                  // El color va en el propio botón: un `<span>` dentro no pinta
+                  // nada porque es un elemento en línea y su tamaño se ignora.
+                  style={{ background: option.hex }}
                   onClick={() => {
                     onChangeIdentity({ serverColor: option.hex });
                     setPalette(false);
                   }}
-                >
-                  <span className="swatch" style={{ background: option.hex }} aria-hidden="true" />
-                </button>
+                />
               ))}
             </div>
           )}

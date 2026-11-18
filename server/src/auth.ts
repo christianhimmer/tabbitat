@@ -108,7 +108,7 @@ export function revokeSession(token: string): void {
 /** Invitación a una mesa: código de un solo uso. */
 export function createInvite(
   workspaceId: string,
-  role: 'editor' | 'viewer',
+  role: 'admin' | 'member',
   createdBy: string,
   email?: string,
 ): { code: string; expiresAt: number } {
@@ -135,7 +135,7 @@ export function findInvite(code: string) {
           code_hash: string;
           workspace_id: string;
           email: string | null;
-          role: 'editor' | 'viewer';
+          role: 'admin' | 'member';
           created_by: string;
           expires_at: number;
         }
@@ -228,6 +228,17 @@ export function revokeServerInvite(code: string): boolean {
 export function acceptInvite(code: string, userId: string): string | null {
   const invite = findInvite(code);
   if (!invite) return null;
+
+  // Ya era miembro: no se duplica ni se cambia su papel.
+  const already = db
+    .prepare('select role from memberships where workspace_id = ? and user_id = ?')
+    .get(invite.workspace_id, userId) as { role: string } | undefined;
+
+  if (!already) {
+    db.prepare(
+      'insert into memberships (workspace_id, user_id, role, created_at) values (?, ?, ?, ?)',
+    ).run(invite.workspace_id, userId, invite.role, Date.now());
+  }
 
   db.prepare('update invites set accepted_by = ?, accepted_at = ? where code_hash = ?').run(
     userId,

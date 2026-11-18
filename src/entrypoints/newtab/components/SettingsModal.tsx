@@ -6,6 +6,7 @@ import type { ThemeMode } from '@/db/uiState';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { colorFor } from './Favicon';
 import { ServerSection } from './ServerSection';
+import { MembersSection } from './MembersSection';
 
 export type SettingsSection =
   | 'profile'
@@ -46,6 +47,8 @@ interface Props {
 
   /** Todo lo que necesita la sección Servidor. */
   serverProps: React.ComponentProps<typeof ServerSection>;
+  /** Todo lo que necesita la sección Miembros. */
+  membersProps: React.ComponentProps<typeof MembersSection>;
 }
 
 const NAV: Array<{ group: string; items: Array<{ id: SettingsSection; label: string }> }> = [
@@ -76,7 +79,7 @@ const NAV: Array<{ group: string; items: Array<{ id: SettingsSection; label: str
 
 /** Ventana de ajustes con navegación lateral. */
 export function SettingsModal(props: Props) {
-  const { section, onSection, onClose } = props;
+  const { section, onSection, onClose, membersProps } = props;
 
   return (
     <div
@@ -119,7 +122,7 @@ export function SettingsModal(props: Props) {
             {section === 'preferences' && <PreferencesSection {...props} />}
             {section === 'tags' && <TagsSection {...props} />}
             {section === 'workspace' && <WorkspaceSection {...props} />}
-            {section === 'members' && <MembersSection {...props} />}
+            {section === 'members' && <MembersSection {...membersProps} />}
             {section === 'shortcuts' && <ShortcutsSection />}
             {section === 'about' && <AboutSection />}
           </div>
@@ -512,41 +515,6 @@ function WorkspaceSection({ workspace, onWorkspace, onDeleteWorkspace, onExport,
           Eliminar
         </button>
       </div>
-    </>
-  );
-}
-
-function MembersSection({ workspace }: Props) {
-  return (
-    <>
-      <p className="settings-note">
-        Compartir una mesa de trabajo necesita el servidor propio: es lo que permite invitar a tu
-        esposa, a tu hijo o a un equipo y que todos vean los mismos cambios.
-      </p>
-
-      <ul className="tag-list">
-        <li className="tag-row">
-          <span className="avatar" style={{ background: colorFor('Tú') }} aria-hidden="true">
-            T
-          </span>
-          <span className="tag-name">Tú</span>
-          <span className="tag-usage">Propietario</span>
-        </li>
-      </ul>
-
-      <div className="settings-row">
-        <div className="settings-row-text">
-          <strong>Invitar miembros</strong>
-          <span>Se activa cuando exista el servidor (fase 3).</span>
-        </div>
-        <button type="button" className="button ghost" disabled>
-          Invitar
-        </button>
-      </div>
-
-      <p className="settings-note">
-        Mesa actual: <strong>{workspace?.name ?? '—'}</strong>
-      </p>
     </>
   );
 }

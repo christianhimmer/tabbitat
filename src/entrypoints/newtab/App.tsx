@@ -60,7 +60,7 @@ import { looksLikeBookmarks } from '@/db/bookmarks';
 import { importBookmarks } from '@/db/importBookmarks';
 import { db, onLocalWrite } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
-import type { ServerProfile } from '@/sync/client';
+import type { Member, MemberRole, ServerProfile } from '@/sync/client';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
 import { SpaceRail } from './components/SpaceRail';
@@ -210,6 +210,10 @@ export default function App() {
     message?: string;
   } | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [myMemberId, setMyMemberId] = useState<string | null>(null);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersBusy, setMembersBusy] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
   const [profile, setProfile] = useState<Profile>({
     name: 'Invitado',
@@ -1325,6 +1329,95 @@ export default function App() {
     setToast(result.registrationOpen ? 'Registro abierto' : 'Registro cerrado');
   };
 
+  const loadMembers = useCallback(
+    async (targetWorkspaceId: string) => {
+      if (!connection) return;
+      setMembersLoading(true);
+      try {
+        const result = await server.members(
+          connection.serverUrl,
+          connection.token,
+          targetWorkspaceId,
+        );
+        setMembers(result.members);
+        setMyMemberId(result.me);
+      } catch {
+        setMembers([]);
+      } finally {
+        setMembersLoading(false);
+      }
+    },
+    [connection?.serverUrl, connection?.token],
+  );
+
+  useEffect(() => {
+    if (settingsSection !== 'members' || !connection || !currentWorkspace) return;
+    void loadMembers(currentWorkspace.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsSection, currentWorkspace?.id, connection?.id]);
+
+  /** Envuelve una llamada que devuelve la lista de miembros ya actualizada. */
+  const memberAction = async (run: () => Promise<{ members: Member[] }>) => {
+    setMembersBusy(true);
+    try {
+      const result = await run();
+      setMembers(result.members);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'No se pudo completar');
+    } finally {
+      setMembersBusy(false);
+    }
+  };
+
+  const changeMemberRole = async (userId: string, role: MemberRole) => {
+    if (!connection || !currentWorkspace) return;
+    await memberAction(() =>
+      server.setMemberRole(connection.serverUrl, connection.token, currentWorkspace.id, userId, role),
+    );
+  };
+
+  const removeMember = async (userId: string) => {
+    if (!connection || !currentWorkspace) return;
+    await memberAction(() =>
+      server.removeMember(connection.serverUrl, connection.token, currentWorkspace.id, userId),
+    );
+    setToast(userId === myMemberId ? 'Has salido de la mesa' : 'Miembro quitado');
+  };
+
+  const changeMemberSpaces = async (
+    userId: string,
+    spaces: { restricted: boolean; spaceIds: string[] },
+  ) => {
+    if (!connection || !currentWorkspace) return;
+    await memberAction(() =>
+      server.setMemberSpaces(
+        connection.serverUrl,
+        connection.token,
+        currentWorkspace.id,
+        userId,
+        spaces,
+      ),
+    );
+  };
+
+  /** Invitación a esta mesa: la persona entra como miembro. */
+  const inviteMember = async () => {
+    if (!connection || !currentWorkspace) return;
+    setMembersBusy(true);
+    try {
+      const result = await server.workspaceInvite(
+        connection.serverUrl,
+        connection.token,
+        currentWorkspace.id,
+      );
+      await copyText(`${connection.serverUrl}/join/${result.code}`);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'No se pudo invitar');
+    } finally {
+      setMembersBusy(false);
+    }
+  };
+
   const loadInvites = useCallback(async () => {
     if (!connection) return;
     const result = await server
@@ -1908,7 +2001,24 @@ export default function App() {
             onChangeIdentity: (changes) => void changeServerIdentity(changes),
             localWorkspaces: workspaces.filter((item) => !item.connectionId && item.deletedAt === null).length,
             onRemoveLocalWorkspaces: () => void removeLocalWorkspaces(),
-            onResetCache: () => void resetCache(),
+            onResetCache: () => resetCache(),
+          }}
+          membersProps={{
+            connection,
+            workspaceName: currentWorkspace?.name ?? '',
+            members,
+            meId: myMemberId,
+            spaces: spaces.map((space) => ({
+              id: space.id,
+              name: space.name,
+              color: space.color ?? null,
+            })),
+            loading: membersLoading,
+            busy: membersBusy,
+            onInvite: () => void inviteMember(),
+            onRole: (userId, role) => void changeMemberRole(userId, role),
+            onRemove: (userId) => void removeMember(userId),
+            onSpaces: (userId, value) => void changeMemberSpaces(userId, value),
           }}
         />
       )}

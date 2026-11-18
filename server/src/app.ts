@@ -304,9 +304,10 @@ app.post('/workspaces/:id/invites', auth, async (c) => {
     return c.json({ error: 'Solo el dueño puede invitar' }, 403);
   }
 
-  const body = await c.req.json<{ role?: 'editor' | 'viewer'; email?: string }>();
-  const role = body.role === 'viewer' ? 'viewer' : 'editor';
-  const { code, expiresAt } = createInvite(workspaceId, role, user.id, body.email);
+  const body = await c.req.json<{ email?: string }>().catch(() => ({ email: undefined }));
+  // Quien entra por invitación lo hace como Miembro, igual que en Toby.
+  const role = 'member' as const;
+  const { code, expiresAt } = createInvite(workspaceId, role, user.id, body?.email);
 
   return c.json({ code, role, expiresAt }, 201);
 });
@@ -365,7 +366,7 @@ app.get('/join/:code', (c) => {
         | { name: string }
         | undefined)?.name ?? 'Mesa de trabajo'
     : '';
-  const role = invite?.role === 'viewer' ? 'solo lectura' : 'puede editar';
+  const role = invite?.role === 'admin' ? 'administrador de la mesa' : 'miembro';
 
   return c.html(`<!DOCTYPE html>
 <html lang="es">
@@ -523,6 +524,151 @@ app.get('/invites', auth, (c) => {
       link: row.code ? `${base}/join/${row.code}` : null,
     })),
   });
+});
+
+/** Personas de una mesa, con su papel y los espacios que tienen. */
+function membersOf(workspaceId: string) {
+  const rows = db
+    .prepare(
+      `select u.id, u.name, u.email, u.avatar_color as avatarColor,
+              m.role, m.restricted, m.created_at as joinedAt
+         from memberships m join users u on u.id = m.user_id
+        where m.workspace_id = ?
+        order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end, u.name`,
+    )
+    .all(workspaceId) as Array<{
+    id: string;
+    name: string;
+    email: string;
+    avatarColor: string | null;
+    role: 'owner' | 'admin' | 'member';
+    restricted: number;
+    joinedAt: number;
+  }>;
+
+  const grants = db
+    .prepare(
+      `select sm.space_id as id, sm.user_id as userId from space_members sm
+         join spaces s on s.id = sm.space_id
+        where s.workspace_id = ?`,
+    )
+    .all(workspaceId) as Array<{ id: string; userId: string }>;
+
+  return rows.map((row) => ({
+    ...row,
+    restricted: row.restricted === 1,
+    spaceIds: grants.filter((grant) => grant.userId === row.id).map((grant) => grant.id),
+  }));
+}
+
+app.get('/workspaces/:id/members', auth, (c) => {
+  const user = c.get('user');
+  const workspaceId = c.req.param('id');
+
+  if (!roleIn(workspaceId, user.id)) return c.json({ error: 'No perteneces a esa mesa' }, 403);
+
+  return c.json({ members: membersOf(workspaceId), me: user.id });
+});
+
+app.patch('/workspaces/:id/members/:userId', auth, async (c) => {
+  const user = c.get('user');
+  const workspaceId = c.req.param('id');
+  const targetId = c.req.param('userId');
+
+  const role = roleIn(workspaceId, user.id);
+  if (role !== 'owner' && role !== 'admin') {
+    return c.json({ error: 'Solo el dueño o un admin pueden cambiar papeles' }, 403);
+  }
+
+  if (roleIn(workspaceId, targetId) === 'owner') {
+    return c.json({ error: 'El dueño de la mesa no se puede cambiar' }, 400);
+  }
+
+  const body = await c.req.json<{ role?: 'admin' | 'member' }>();
+  if (body.role !== 'admin' && body.role !== 'member') {
+    return c.json({ error: 'Papel no válido' }, 400);
+  }
+
+  db.prepare('update memberships set role = ? where workspace_id = ? and user_id = ?').run(
+    body.role,
+    workspaceId,
+    targetId,
+  );
+
+  return c.json({ members: membersOf(workspaceId) });
+});
+
+app.delete('/workspaces/:id/members/:userId', auth, (c) => {
+  const user = c.get('user');
+  const workspaceId = c.req.param('id');
+  const targetId = c.req.param('userId');
+
+  const role = roleIn(workspaceId, user.id);
+  const isSelf = targetId === user.id;
+
+  // Uno puede irse por su cuenta; para sacar a otro hace falta ser dueño o admin.
+  if (!isSelf && role !== 'owner' && role !== 'admin') {
+    return c.json({ error: 'Solo el dueño o un admin pueden quitar miembros' }, 403);
+  }
+
+  if (roleIn(workspaceId, targetId) === 'owner') {
+    return c.json({ error: 'El dueño no puede salir de la mesa' }, 400);
+  }
+
+  db.prepare('delete from space_members where user_id = ? and space_id in (select id from spaces where workspace_id = ?)').run(
+    targetId,
+    workspaceId,
+  );
+  db.prepare('delete from memberships where workspace_id = ? and user_id = ?').run(
+    workspaceId,
+    targetId,
+  );
+
+  return c.json({ members: membersOf(workspaceId) });
+});
+
+/**
+ * Espacios a los que llega un miembro. `restricted: false` = todos.
+ * Solo el dueño o un admin lo cambian.
+ */
+app.put('/workspaces/:id/members/:userId/spaces', auth, async (c) => {
+  const user = c.get('user');
+  const workspaceId = c.req.param('id');
+  const targetId = c.req.param('userId');
+
+  const role = roleIn(workspaceId, user.id);
+  if (role !== 'owner' && role !== 'admin') {
+    return c.json({ error: 'Solo el dueño o un admin reparten los espacios' }, 403);
+  }
+
+  if (roleIn(workspaceId, targetId) === 'owner') {
+    return c.json({ error: 'El dueño ve toda la mesa' }, 400);
+  }
+
+  const body = await c.req.json<{ restricted?: boolean; spaceIds?: string[] }>();
+  const restricted = body.restricted === true;
+  const ids = Array.isArray(body.spaceIds) ? body.spaceIds.filter((id) => typeof id === 'string') : [];
+
+  db.transaction(() => {
+    db.prepare('update memberships set restricted = ? where workspace_id = ? and user_id = ?').run(
+      restricted ? 1 : 0,
+      workspaceId,
+      targetId,
+    );
+
+    db.prepare(
+      'delete from space_members where user_id = ? and space_id in (select id from spaces where workspace_id = ?)',
+    ).run(targetId, workspaceId);
+
+    if (restricted) {
+      const insert = db.prepare(
+        'insert or ignore into space_members (space_id, user_id) select id, ? from spaces where id = ? and workspace_id = ?',
+      );
+      for (const spaceId of ids) insert.run(targetId, spaceId, workspaceId);
+    }
+  })();
+
+  return c.json({ members: membersOf(workspaceId) });
 });
 
 /** Invitaciones pendientes de una mesa, con su enlace listo para mandar. */

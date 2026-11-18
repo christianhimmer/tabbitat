@@ -291,11 +291,13 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
   let cursor = connection.cursor;
   let pulled = 0;
   let me: ServerProfile | undefined;
+  const hidden: string[] = [];
 
   // Varias páginas, con tope por si el servidor devolviera siempre lo mismo.
   for (let page = 0; page < 20; page += 1) {
     const result = await server.pull(connection.serverUrl, connection.token, cursor);
     me = result.me ?? me;
+    if (result.hidden) hidden.push(...result.hidden);
     if (result.changes.length === 0) {
       cursor = result.cursor;
       break;
@@ -307,7 +309,25 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
     cursor = result.cursor;
   }
 
+  // Si el servidor dice que ya no tiene acceso a un espacio, se borra aquí.
+  if (hidden.length > 0) await purgeSpaces(hidden);
+
   return { pushed, rejected, pulled, cursor, reason, rejectMessage, rejectEntity, me };
+}
+
+/**
+ * Borra de esta copia los espacios que el servidor ya no le da a esta persona.
+ * Sin esto seguiría viendo lo que vio antes de quitarle el acceso.
+ */
+async function purgeSpaces(spaceIds: string[]): Promise<void> {
+  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
+    for (const spaceId of spaceIds) {
+      await db.cards.where('spaceId').equals(spaceId).delete();
+      await db.lists.where('spaceId').equals(spaceId).delete();
+      await db.labels.where('spaceId').equals(spaceId).delete();
+      await db.spaces.delete(spaceId);
+    }
+  });
 }
 
 /** ¿Hay algo pendiente de subir en esta conexión? */

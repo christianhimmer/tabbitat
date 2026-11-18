@@ -53,12 +53,23 @@ create table if not exists workspaces (
   server_seq integer not null default 0
 );
 
+/* Quién pertenece a una mesa y con qué papel (los mismos tres que Toby:
+ * Dueño, Admin y Miembro). restricted = 0 significa "ve todos los espacios";
+ * con 1, solo los que estén en space_members (ADR-059). */
 create table if not exists memberships (
   workspace_id text not null references workspaces(id) on delete cascade,
   user_id      text not null references users(id) on delete cascade,
-  role         text not null check (role in ('owner','editor','viewer')),
+  role         text not null check (role in ('owner','admin','member')),
+  restricted   integer not null default 0,
   created_at   integer not null,
   primary key (workspace_id, user_id)
+);
+
+/* Espacios a los que una persona tiene acceso dentro de una mesa. */
+create table if not exists space_members (
+  space_id text not null references spaces(id) on delete cascade,
+  user_id  text not null references users(id) on delete cascade,
+  primary key (space_id, user_id)
 );
 
 create table if not exists invites (
@@ -170,6 +181,80 @@ function ensureColumn(table: string, column: string, definition: string): void {
   if (columns.some((row) => row.name === column)) return;
   db.exec(`alter table ${table} add column ${column} ${definition}`);
 }
+
+/**
+ * Cambia los papeles viejos (`editor` / `viewer`) por los de Toby
+ * (`admin` / `member`). SQLite no deja tocar un CHECK: hay que rehacer la tabla.
+ */
+function migrateMembershipRoles(): void {
+  const row = db
+    .prepare("select sql from sqlite_master where type = 'table' and name = 'memberships'")
+    .get() as { sql: string } | undefined;
+
+  if (!row || !row.sql.includes("'editor'")) return;
+
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`
+      alter table memberships rename to memberships_old;
+      create table memberships (
+        workspace_id text not null references workspaces(id) on delete cascade,
+        user_id      text not null references users(id) on delete cascade,
+        role         text not null check (role in ('owner','admin','member')),
+        restricted   integer not null default 0,
+        created_at   integer not null,
+        primary key (workspace_id, user_id)
+      );
+      insert into memberships (workspace_id, user_id, role, created_at)
+        select workspace_id, user_id,
+               case role when 'owner' then 'owner' when 'editor' then 'member' else 'member' end,
+               created_at
+          from memberships_old;
+      drop table memberships_old;
+    `);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+
+migrateMembershipRoles();
+
+/**
+ * Lo mismo con las invitaciones a una mesa: sus papeles pasan a ser
+ * `admin` / `member` (las viejas eran editor/lector).
+ */
+function migrateInviteRoles(): void {
+  const row = db
+    .prepare("select sql from sqlite_master where type = 'table' and name = 'invites'")
+    .get() as { sql: string } | undefined;
+
+  if (!row || !row.sql.includes("'viewer'")) return;
+
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`
+      alter table invites rename to invites_old;
+      create table invites (
+        code_hash    text primary key,
+        code         text,
+        workspace_id text not null references workspaces(id) on delete cascade,
+        email        text,
+        role         text not null check (role in ('admin','member')),
+        created_by   text not null references users(id),
+        created_at   integer not null,
+        expires_at   integer not null,
+        accepted_by  text references users(id),
+        accepted_at  integer
+      );
+      insert into invites (code_hash, code, workspace_id, email, role, created_by, created_at, expires_at, accepted_by, accepted_at)
+        select code_hash, code, workspace_id, email, 'member', created_by, created_at, expires_at, accepted_by, accepted_at
+          from invites_old;
+      drop table invites_old;
+    `);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+
+migrateInviteRoles();
 
 ensureColumn('users', 'is_admin', 'integer not null default 0');
 ensureColumn('invites', 'code', 'text');

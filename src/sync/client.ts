@@ -43,6 +43,20 @@ export interface ServerSettings {
   publicUrl: string;
 }
 
+export type MemberRole = 'owner' | 'admin' | 'member';
+
+export interface Member {
+  id: string;
+  name: string;
+  email: string;
+  avatarColor: string | null;
+  role: MemberRole;
+  /** Si sus espacios están limitados a `spaceIds`. */
+  restricted: boolean;
+  spaceIds: string[];
+  joinedAt: number;
+}
+
 export interface Invite {
   code: string | null;
   email: string | null;
@@ -63,6 +77,8 @@ export interface PullResult {
   changes: ServerChange[];
   /** Perfil del usuario en el servidor (sin la foto). */
   me?: ServerProfile;
+  /** Espacios a los que ya no tiene acceso: hay que borrarlos en local. */
+  hidden?: string[];
 }
 
 export interface PushResult {
@@ -190,6 +206,54 @@ export const server = {
       url,
       '/settings',
       { method: 'PATCH', body: JSON.stringify({ registrationOpen: open }) },
+      token,
+    ),
+
+  /** Personas de una mesa (cualquiera que pertenezca puede verlas). */
+  members: (url: string, token: string, workspaceId: string) =>
+    request<{ members: Member[]; me: string }>(
+      url,
+      `/workspaces/${workspaceId}/members`,
+      {},
+      token,
+    ),
+
+  setMemberRole: (url: string, token: string, workspaceId: string, userId: string, role: MemberRole) =>
+    request<{ members: Member[] }>(
+      url,
+      `/workspaces/${workspaceId}/members/${userId}`,
+      { method: 'PATCH', body: JSON.stringify({ role }) },
+      token,
+    ),
+
+  removeMember: (url: string, token: string, workspaceId: string, userId: string) =>
+    request<{ members: Member[] }>(
+      url,
+      `/workspaces/${workspaceId}/members/${userId}`,
+      { method: 'DELETE' },
+      token,
+    ),
+
+  setMemberSpaces: (
+    url: string,
+    token: string,
+    workspaceId: string,
+    userId: string,
+    spaces: { restricted: boolean; spaceIds: string[] },
+  ) =>
+    request<{ members: Member[] }>(
+      url,
+      `/workspaces/${workspaceId}/members/${userId}/spaces`,
+      { method: 'PUT', body: JSON.stringify(spaces) },
+      token,
+    ),
+
+  /** Invitación a una mesa concreta (desde Miembros). */
+  workspaceInvite: (url: string, token: string, workspaceId: string) =>
+    request<{ code: string; expiresAt: number }>(
+      url,
+      `/workspaces/${workspaceId}/invites`,
+      { method: 'POST', body: JSON.stringify({}) },
       token,
     ),
 
