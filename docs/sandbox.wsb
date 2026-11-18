@@ -1,0 +1,28 @@
+<!--
+  Windows Sandbox para probar Tabbitat como si fueras otra persona.
+
+  1. Descomprime el ZIP de la extensión en tu equipo (por ejemplo,
+     C:\Temp\tabbitat-chrome). Dentro debe estar manifest.json.
+  2. Cambia HostFolder por esa ruta.
+  3. Guarda este archivo como tabbitat-sandbox.wsb y haz doble clic.
+
+  Dentro del sandbox: Edge → edge://extensions → Modo de desarrollador →
+  Cargar descomprimida → C:\Tabbitat.
+-->
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\Temp\tabbitat-chrome</HostFolder>
+      <SandboxFolder>C:\Tabbitat</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+
+  <!-- El sandbox sale a internet por tu equipo: así alcanza el servidor. -->
+  <Networking>Default</Networking>
+
+  <!-- Para pegar el enlace de la invitación desde tu Chrome. -->
+  <ClipboardRedirection>true</ClipboardRedirection>
+
+  <MemoryInMB>4096</MemoryInMB>
+</Configuration>

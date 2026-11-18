@@ -278,22 +278,31 @@ export function ServerSection({
 
           {invites.length > 0 && (
             <ul className="invite-list">
-              {invites.map((invite, index) => (
-                <li key={invite.code ?? invite.expiresAt} className="invite-row">
+              {invites.map((invite, index) => {
+                const expired = invite.expiresAt <= now;
+
+                return (
+                <li
+                  key={invite.code ?? invite.expiresAt}
+                  className={`invite-row${expired ? ' is-expired' : ''}`}
+                >
                   <div className="invite-text">
                     <strong>Invitación {String(index + 1).padStart(2, '0')}</strong>
                     <span>
-                      {invite.email ?? 'Sin correo'} · caduca{' '}
-                      {new Date(invite.expiresAt).toLocaleDateString('es', {
-                        day: 'numeric',
-                        month: 'short',
-                      })}
+                      {invite.email ? `${invite.email} · ` : ''}
+                      {expired
+                        ? 'Caducada'
+                        : `Caduca el ${new Date(invite.expiresAt).toLocaleDateString('es', {
+                            day: 'numeric',
+                            month: 'short',
+                          })}`}
                     </span>
                   </div>
 
                   <button
                     type="button"
                     className="button ghost invite-copy"
+                    disabled={expired}
                     onClick={() => onCopyInvite(invite.link)}
                   >
                     Copiar enlace
@@ -310,7 +319,8 @@ export function ServerSection({
                     </button>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </>

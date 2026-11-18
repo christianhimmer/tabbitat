@@ -2889,3 +2889,12 @@ button:disabled {
 .invite-copy:active {
   transform: scale(0.97);
 }
+
+/* Una invitación caducada se queda a la vista, pero apagada. */
+.invite-row.is-expired {
+  opacity: 0.65;
+}
+
+.invite-row.is-expired .invite-text span {
+  color: #d97706;
+}

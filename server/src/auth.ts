@@ -197,14 +197,22 @@ export function acceptServerInvite(code: string, userId: string): boolean {
   return true;
 }
 
+/**
+ * Invitaciones pendientes y las caducadas hace poco.
+ *
+ * Las caducadas se enseñan unos días para que se vea que existen y se puedan
+ * borrar; pasado ese tiempo ya no aportan nada.
+ */
 export function listServerInvites() {
+  const since = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
   return db
     .prepare(
       `select code, email, created_at, expires_at from server_invites
         where accepted_at is null and expires_at > ?
         order by created_at asc`,
     )
-    .all(Date.now()) as Array<{
+    .all(since) as Array<{
     code: string;
     email: string | null;
     created_at: number;
