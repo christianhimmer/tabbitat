@@ -149,10 +149,12 @@ create table if not exists cards (
   server_seq    integer not null default 0
 );
 
+/* Las etiquetas son de la mesa, no del espacio: la misma etiqueta sirve en
+ * cualquier espacio (ADR-060). */
 create table if not exists labels (
-  id         text primary key,
-  space_id   text not null references spaces(id) on delete cascade,
-  owner_id   text not null references users(id) on delete cascade,
+  id           text primary key,
+  workspace_id text not null references workspaces(id) on delete cascade,
+  owner_id     text not null references users(id) on delete cascade,
   name       text not null,
   color      text,
   position   integer not null default 0,
@@ -255,6 +257,46 @@ function migrateInviteRoles(): void {
 }
 
 migrateInviteRoles();
+
+/**
+ * Las etiquetas pasan de pertenecer a un espacio a pertenecer a su mesa.
+ * Se rehace la tabla y se rellena la mesa a partir del espacio (ADR-060).
+ */
+function migrateLabelScope(): void {
+  const columns = db.prepare('pragma table_info(labels)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'space_id')) return;
+
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`
+      alter table labels rename to labels_old;
+      create table labels (
+        id           text primary key,
+        workspace_id text not null references workspaces(id) on delete cascade,
+        owner_id     text not null references users(id) on delete cascade,
+        name         text not null,
+        color        text,
+        position     integer not null default 0,
+        created_at   integer not null,
+        updated_at   integer not null,
+        rev          text not null,
+        deleted_at   integer,
+        server_seq   integer not null default 0
+      );
+      insert into labels (id, workspace_id, owner_id, name, color, position, created_at, updated_at, rev, deleted_at, server_seq)
+        select l.id, s.workspace_id, l.owner_id, l.name, l.color, l.position,
+               l.created_at, l.updated_at, l.rev, l.deleted_at, l.server_seq
+          from labels_old l join spaces s on s.id = l.space_id;
+      delete from labels_old; /* las que quedaran sin espacio no tienen mesa */
+      drop table labels_old;
+      create index if not exists idx_labels_workspace on labels(workspace_id);
+      create index if not exists idx_labels_seq on labels(server_seq);
+    `);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+
+migrateLabelScope();
 
 ensureColumn('users', 'is_admin', 'integer not null default 0');
 ensureColumn('invites', 'code', 'text');

@@ -63,7 +63,18 @@ const COLUMNS: Record<EntityKind, string[]> = {
     'rev',
     'deleted_at',
   ],
-  label: ['id', 'space_id', 'owner_id', 'name', 'color', 'position', 'created_at', 'updated_at', 'rev', 'deleted_at'],
+  label: [
+    'id',
+    'workspace_id',
+    'owner_id',
+    'name',
+    'color',
+    'position',
+    'created_at',
+    'updated_at',
+    'rev',
+    'deleted_at',
+  ],
 };
 
 export function workspaceIdsOf(userId: string): string[] {
@@ -127,6 +138,8 @@ function workspaceOfSpace(spaceId: string): string | null {
 export function workspaceOf(entity: EntityKind, data: Record<string, unknown>): string | null {
   if (entity === 'workspace') return String(data.id ?? '') || null;
   if (entity === 'space') return String(data.workspace_id ?? '') || null;
+  // Las etiquetas cuelgan de la mesa, no de un espacio.
+  if (entity === 'label') return String(data.workspace_id ?? '') || null;
 
   const spaceId = String(data.space_id ?? '');
   return spaceId ? workspaceOfSpace(spaceId) : null;
@@ -255,16 +268,18 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
       .all(...spaceParams, cursor, limit) as Array<Record<string, unknown>>,
   );
 
-  // Las etiquetas son privadas: solo viajan las del propio usuario.
+  // Las etiquetas son privadas y de la mesa: viajan todas las del usuario en
+  // las mesas donde está, sin mirar espacios.
   push(
     'label',
     db
       .prepare(
-        `select l.* from labels l join spaces s on s.id = l.space_id
-          where (${childClause}) and l.owner_id = ? and l.server_seq > ?
-          order by l.server_seq limit ?`,
+        `select * from labels
+          where workspace_id in (${workspaceIds.map(() => '?').join(',')})
+            and owner_id = ? and server_seq > ?
+          order by server_seq limit ?`,
       )
-      .all(...spaceParams, userId, cursor, limit) as Array<Record<string, unknown>>,
+      .all(...workspaceIds, userId, cursor, limit) as Array<Record<string, unknown>>,
   );
 
   /*

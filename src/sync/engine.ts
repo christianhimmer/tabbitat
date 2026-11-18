@@ -61,7 +61,8 @@ export async function collectLocal(connectionId: string): Promise<{
 
   const lists = (await db.lists.toArray()).filter((row) => spaceIds.has(row.spaceId));
   const cards = (await db.cards.toArray()).filter((row) => spaceIds.has(row.spaceId));
-  const labels = (await db.labels.toArray()).filter((row) => spaceIds.has(row.spaceId));
+  // Las etiquetas son de la mesa, no del espacio (ADR-060).
+  const labels = (await db.labels.toArray()).filter((row) => workspaceIds.has(row.workspaceId));
 
   const changes: ServerChange[] = [];
   const pushed: PushedRow[] = [];
@@ -256,12 +257,14 @@ export async function reconcileWorkspaces(connection: Connection): Promise<numbe
 
       const lists = (await db.lists.toArray()).filter((row) => row.spaceId === space.id);
       const cards = (await db.cards.toArray()).filter((row) => row.spaceId === space.id);
-      const labels = (await db.labels.toArray()).filter((row) => row.spaceId === space.id);
 
       for (const row of lists) await db.lists.update(row.id, { dirty: true });
       for (const row of cards) await db.cards.update(row.id, { dirty: true });
-      for (const row of labels) await db.labels.update(row.id, { dirty: true });
     }
+
+    // Las etiquetas se marcan una vez por mesa, no por espacio.
+    const labels = (await db.labels.toArray()).filter((row) => row.workspaceId === workspace.id);
+    for (const row of labels) await db.labels.update(row.id, { dirty: true });
   }
 
   return local.length;
@@ -324,7 +327,7 @@ async function purgeSpaces(spaceIds: string[]): Promise<void> {
     for (const spaceId of spaceIds) {
       await db.cards.where('spaceId').equals(spaceId).delete();
       await db.lists.where('spaceId').equals(spaceId).delete();
-      await db.labels.where('spaceId').equals(spaceId).delete();
+      // Las etiquetas no: son de la mesa y siguen sirviendo en otros espacios.
       await db.spaces.delete(spaceId);
     }
   });

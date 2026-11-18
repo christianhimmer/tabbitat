@@ -93,7 +93,11 @@ export interface Card extends Syncable {
  * Cuando haya servidor, las etiquetas de otras personas no se listan.
  */
 export interface Label extends Syncable {
-  spaceId: string;
+  /**
+   * La etiqueta es de la **mesa de trabajo**, no de un espacio: la misma
+   * etiqueta sirve en cualquier espacio y se ve en todos (ADR-060).
+   */
+  workspaceId: string;
   ownerId: string | null;
   name: string;
   color: string | null;

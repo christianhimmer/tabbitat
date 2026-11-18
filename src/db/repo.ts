@@ -166,11 +166,13 @@ export async function deleteWorkspace(id: string): Promise<boolean> {
       for (const list of lists) {
         if (list.deletedAt === null) await db.lists.update(list.id, { deletedAt: now.updatedAt, ...touch() });
       }
-      const labels = await db.labels.where('spaceId').equals(space.id).toArray();
-      for (const label of labels) {
-        if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
-      }
       await db.spaces.update(space.id, { deletedAt: now.updatedAt, ...touch() });
+    }
+
+    // Las etiquetas son de la mesa: se borran una vez, no por espacio.
+    const labels = await db.labels.where('workspaceId').equals(id).toArray();
+    for (const label of labels) {
+      if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
     }
 
     await db.workspaces.update(id, { deletedAt: now.updatedAt, ...now });
@@ -412,9 +414,9 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
  * lo que se crea aquí es suyo. Filtrar otra vez en el cliente hacía que una
  * etiqueta con `ownerId` inesperado desapareciera de la vista.
  */
-export async function listLabels(spaceId: string, meId: string | null = null): Promise<Label[]> {
+export async function listLabels(workspaceId: string, meId: string | null = null): Promise<Label[]> {
   void meId;
-  const rows = await db.labels.where('spaceId').equals(spaceId).toArray();
+  const rows = await db.labels.where('workspaceId').equals(workspaceId).toArray();
   return alive(rows);
 }
 
@@ -426,22 +428,22 @@ function isMine(label: Label, meId: string | null): boolean {
 
 /** Devuelve la etiqueta con ese nombre, creándola si no existe. */
 export async function ensureLabel(
-  spaceId: string,
+  workspaceId: string,
   name: string,
   meId: string | null = null,
 ): Promise<Label | null> {
   const trimmed = name.trim();
   if (!trimmed) return null;
 
-  const rows = alive(await db.labels.where('spaceId').equals(spaceId).toArray()).filter((label) =>
-    isMine(label, meId),
+  const rows = alive(await db.labels.where('workspaceId').equals(workspaceId).toArray()).filter(
+    (label) => isMine(label, meId),
   );
   const existing = rows.find((label) => nameKey(label.name) === nameKey(trimmed));
   if (existing) return existing;
 
   const label: Label = {
     ...base(),
-    spaceId,
+    workspaceId,
     ownerId: meId,
     name: trimmed,
     color: null,
@@ -453,14 +455,14 @@ export async function ensureLabel(
 
 /** Fija las etiquetas de una tarjeta a partir de nombres (crea las que falten). */
 export async function setCardLabelsByNames(
-  spaceId: string,
+  workspaceId: string,
   cardId: string,
   names: string[],
   meId: string | null = null,
 ): Promise<void> {
   const ids: string[] = [];
   for (const name of names) {
-    const label = await ensureLabel(spaceId, name, meId);
+    const label = await ensureLabel(workspaceId, name, meId);
     if (label) ids.push(label.id);
   }
   await db.cards.update(cardId, { labelIds: ids, ...touch() });
@@ -558,11 +560,7 @@ export async function deleteSpace(id: string): Promise<boolean> {
       if (list.deletedAt === null) await db.lists.update(list.id, { deletedAt: now.updatedAt, ...touch() });
     }
 
-    const labels = await db.labels.where('spaceId').equals(id).toArray();
-    for (const label of labels) {
-      if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
-    }
-
+    // Las etiquetas no se tocan: son de la mesa, no del espacio.
     await db.spaces.update(id, { deletedAt: now.updatedAt, ...now });
   });
 

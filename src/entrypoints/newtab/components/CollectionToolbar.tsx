@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { COLOR_OPTIONS, colorLabel } from '@/lib/tabColors';
+import { COLOR_OPTIONS, colorLabel, labelColor } from '@/lib/tabColors';
 import type { CollectionOrder, TabsView } from '@/db/uiState';
 import type { Label } from '@/db/types';
 import { DragIcon, FilterIcon, ViewIcon } from './icons';
@@ -72,6 +72,8 @@ export function CollectionToolbar({
   };
 
   const picked = colorLabel(colorFilter);
+  const pickedTag = tagFilter ? (labels.find((label) => label.id === tagFilter)?.name ?? null) : null;
+  const filtered = Boolean(picked || pickedTag);
 
   return (
     <div className="board-bar" ref={bar}>
@@ -107,11 +109,13 @@ export function CollectionToolbar({
       <div className="board-menu">
         <button
           type="button"
-          className={`board-btn${open === 'filter' || colorFilter ? ' is-open' : ''}`}
+          className={`board-btn${open === 'filter' || filtered ? ' is-open' : ''}`}
           onClick={() => setOpen(open === 'filter' ? null : 'filter')}
         >
           <FilterIcon />
-          <span>{picked ? `Color: ${picked}` : 'Filtrar'}</span>
+          <span>
+            {pickedTag ? `Etiqueta: ${pickedTag}` : picked ? `Color: ${picked}` : 'Filtrar'}
+          </span>
           <span className="caret" aria-hidden="true">
             ⌄
           </span>
@@ -158,7 +162,34 @@ export function CollectionToolbar({
                 </span>
               </button>
               <div className="menu submenu">
-                <p className="menu-empty">Aún no hay etiquetas</p>
+                {labels.length === 0 ? (
+                  <p className="menu-empty">Aún no hay etiquetas</p>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={tagFilter === null ? 'is-checked' : ''}
+                      onClick={() => pick(() => onTagFilter(null))}
+                    >
+                      Todas
+                    </button>
+                    {labels.map((label) => (
+                      <button
+                        key={label.id}
+                        type="button"
+                        className={tagFilter === label.id ? 'is-checked' : ''}
+                        onClick={() => pick(() => onTagFilter(label.id))}
+                      >
+                        <span
+                          className="swatch"
+                          style={{ background: labelColor(label.name, label.color) }}
+                          aria-hidden="true"
+                        />
+                        {label.name}
+                      </button>
+                    ))}
+                  </>
+                )}
               </div>
             </div>
           </div>

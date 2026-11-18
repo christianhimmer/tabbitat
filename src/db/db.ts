@@ -77,6 +77,35 @@ class TabbitatDB extends Dexie {
           if (label.ownerId === undefined) await labels.update(label.id, { ownerId: null });
         }
       });
+
+    // v3 — las etiquetas dejan de pertenecer a un espacio y pasan a la mesa.
+    // Ver ADR-060: la misma etiqueta sirve en cualquier espacio.
+    this.version(3)
+      .stores({
+        workspaces: 'id, position',
+        spaces: 'id, kind, serverSpaceId, position, workspaceId',
+        lists: 'id, spaceId, position, [spaceId+kind], [spaceId+position]',
+        cards: 'id, spaceId, listId, position, [listId+position], [spaceId+updatedAt]',
+        labels: 'id, workspaceId, ownerId, [workspaceId+name]',
+        meta: 'key',
+      })
+      .upgrade(async (tx) => {
+        const labels = tx.table('labels');
+        const spaces = tx.table('spaces');
+
+        const workspaceOfSpace = new Map<string, string>();
+        for (const space of await spaces.toArray()) {
+          if (space.id && space.workspaceId) workspaceOfSpace.set(space.id, space.workspaceId);
+        }
+
+        for (const label of await labels.toArray()) {
+          if (label.workspaceId) continue;
+
+          const workspaceId = workspaceOfSpace.get(label.spaceId) ?? null;
+          if (workspaceId) await labels.update(label.id, { workspaceId });
+          else await labels.delete(label.id);
+        }
+      });
   }
 }
 

@@ -385,11 +385,11 @@ describe('orden, color y fusión de listas', () => {
 describe('etiquetas', () => {
   it('crea la etiqueta una sola vez y reutiliza por nombre', async () => {
     const space = await ensureDefaultSpace();
-    const first = await ensureLabel(space.id, 'Cliente');
-    const again = await ensureLabel(space.id, ' cliente ');
+    const first = await ensureLabel(space.workspaceId, 'Cliente');
+    const again = await ensureLabel(space.workspaceId, ' cliente ');
 
     expect(first?.id).toBe(again?.id);
-    expect(await listLabels(space.id)).toHaveLength(1);
+    expect(await listLabels(space.workspaceId)).toHaveLength(1);
   });
 
   it('asigna etiquetas a una tarjeta creando las que faltan', async () => {
@@ -398,11 +398,14 @@ describe('etiquetas', () => {
     await addCards(list.id, [{ url: 'https://uno.com' }]);
     const [card] = await listCards(list.id);
 
-    await setCardLabelsByNames(space.id, card!.id, ['Cliente', 'Diseño']);
+    await setCardLabelsByNames(space.workspaceId, card!.id, ['Cliente', 'Diseño']);
 
     const [updated] = await listCards(list.id);
     expect(updated?.labelIds).toHaveLength(2);
-    expect((await listLabels(space.id)).map((label) => label.name).sort()).toEqual(['Cliente', 'Diseño']);
+    expect((await listLabels(space.workspaceId)).map((label) => label.name).sort()).toEqual([
+      'Cliente',
+      'Diseño',
+    ]);
   });
 
   it('quita etiquetas al guardar una lista vacía', async () => {
@@ -411,8 +414,8 @@ describe('etiquetas', () => {
     await addCards(list.id, [{ url: 'https://uno.com' }]);
     const [card] = await listCards(list.id);
 
-    await setCardLabelsByNames(space.id, card!.id, ['Cliente']);
-    await setCardLabelsByNames(space.id, card!.id, []);
+    await setCardLabelsByNames(space.workspaceId, card!.id, ['Cliente']);
+    await setCardLabelsByNames(space.workspaceId, card!.id, []);
 
     const [updated] = await listCards(list.id);
     expect(updated?.labelIds).toEqual([]);

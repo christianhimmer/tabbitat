@@ -86,7 +86,7 @@ export function cardToServer(row: Card): Row {
 export function labelToServer(row: Label): Row {
   return {
     id: row.id,
-    space_id: row.spaceId,
+    workspace_id: row.workspaceId,
     name: row.name,
     color: row.color ?? null,
     position: row.position,
@@ -173,7 +173,7 @@ export function cardFromServer(data: Row): Card {
 export function labelFromServer(data: Row): Label {
   return {
     ...base(data),
-    spaceId: str(data.space_id),
+    workspaceId: str(data.workspace_id, str(data.space_id)),
     ownerId: strOrNull(data.owner_id),
     name: str(data.name, 'Etiqueta'),
     color: strOrNull(data.color),

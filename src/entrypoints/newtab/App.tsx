@@ -264,8 +264,8 @@ export default function App() {
   const meId = connections[0]?.userId ?? null;
 
   const labels = useLiveQuery(
-    () => (spaceId ? listLabels(spaceId, meId) : Promise.resolve(EMPTY_LABELS)),
-    [spaceId, meId],
+    () => (workspaceId ? listLabels(workspaceId, meId) : Promise.resolve(EMPTY_LABELS)),
+    [workspaceId, meId],
     EMPTY_LABELS,
   );
 
@@ -419,12 +419,17 @@ export default function App() {
 
   /** Colecciones visibles según filtro de color/etiqueta y orden elegido. */
   const visibleLists = useMemo(() => {
+    // Si la etiqueta filtrada ya no existe (se borró o se cambió de mesa), el
+    // filtro se ignora en vez de dejar el tablero vacío sin explicación.
+    const activeTag =
+      tagFilter && labels.some((label) => label.id === tagFilter) ? tagFilter : null;
+
     const withTag =
-      tagFilter === null
+      activeTag === null
         ? null
         : new Set(
             Object.entries(grouped)
-              .filter(([, cards]) => cards.some((card) => card.labelIds.includes(tagFilter)))
+              .filter(([, cards]) => cards.some((card) => card.labelIds.includes(activeTag)))
               .map(([listId]) => listId),
           );
 
@@ -440,7 +445,7 @@ export default function App() {
     if (order === 'modified') sorted.sort((a, b) => b.updatedAt - a.updatedAt);
     if (order === 'created') sorted.sort((a, b) => b.createdAt - a.createdAt);
     return sorted;
-  }, [lists, order, colorFilter, tagFilter, grouped]);
+  }, [lists, order, colorFilter, tagFilter, grouped, labels]);
 
   const allCards = useMemo(() => Object.values(grouped).flat(), [grouped]);
 
@@ -1904,7 +1909,9 @@ export default function App() {
           onSave={(changes) => {
             void (async () => {
               await updateCard(editing.id, { customTitle: changes.customTitle, note: changes.note });
-              if (spaceId) await setCardLabelsByNames(spaceId, editing.id, changes.tags, meId);
+              if (workspaceId) {
+                await setCardLabelsByNames(workspaceId, editing.id, changes.tags, meId);
+              }
               setEditing(null);
               setToast('Pestaña actualizada');
             })();
@@ -1973,7 +1980,7 @@ export default function App() {
           onOpenInBackground={setOpenInBackground}
           labels={labels}
           labelUsage={labelUsage}
-          onCreateLabel={(name) => void ensureLabel(spaceId ?? '', name, meId)}
+          onCreateLabel={(name) => void ensureLabel(workspaceId ?? '', name, meId)}
           onRenameLabel={(id, name) => void renameLabel(id, name)}
           onColorLabel={(id, color) => void setLabelColor(id, color)}
           onDeleteLabel={(id) => void deleteLabel(id)}

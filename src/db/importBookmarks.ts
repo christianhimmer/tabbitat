@@ -7,6 +7,7 @@
 
 import { parseBookmarksHtml } from './bookmarks';
 import { addCards, createList, ensureLabel } from './repo';
+import { db } from './db';
 import { nameKey } from '@/lib/names';
 
 export interface BookmarkImportResult {
@@ -24,6 +25,10 @@ export async function importBookmarks(
 ): Promise<BookmarkImportResult> {
   const groups = parseBookmarksHtml(html);
 
+  // Las etiquetas son de la mesa: se crean en la mesa del espacio de destino.
+  const space = await db.spaces.get(spaceId);
+  const workspaceId = space?.workspaceId ?? spaceId;
+
   // Todas las etiquetas del archivo se crean antes de insertar tarjetas, para
   // no repetir la búsqueda por nombre en cada una de las mil tarjetas.
   const labelIds = new Map<string, string>();
@@ -32,7 +37,7 @@ export async function importBookmarks(
       for (const tag of item.tags) {
         const key = nameKey(tag);
         if (labelIds.has(key)) continue;
-        const label = await ensureLabel(spaceId, tag, meId);
+        const label = await ensureLabel(workspaceId, tag, meId);
         if (label) labelIds.set(key, label.id);
       }
     }

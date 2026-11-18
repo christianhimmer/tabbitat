@@ -108,6 +108,15 @@ export async function buildExport(): Promise<ExportFile> {
     if (isAlive(label)) labelName.set(label.id, label.name);
   }
 
+  // Las etiquetas son de la mesa: se escriben una sola vez, en su primer
+  // espacio, para no repetirlas en cada uno.
+  const firstSpaceOfWorkspace = new Map<string, string>();
+  for (const space of byPosition(spaces.filter(isAlive))) {
+    if (!firstSpaceOfWorkspace.has(space.workspaceId)) {
+      firstSpaceOfWorkspace.set(space.workspaceId, space.id);
+    }
+  }
+
   return {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
@@ -116,10 +125,12 @@ export async function buildExport(): Promise<ExportFile> {
     spaces: byPosition(spaces.filter(isAlive)).map((space) => ({
       name: space.name,
       kind: space.kind,
-      labels: byPosition(labels.filter((l) => l.spaceId === space.id && isAlive(l))).map((l) => ({
-        name: l.name,
-        color: l.color,
-      })),
+      labels:
+        firstSpaceOfWorkspace.get(space.workspaceId) === space.id
+          ? byPosition(labels.filter((l) => l.workspaceId === space.workspaceId && isAlive(l))).map(
+              (l) => ({ name: l.name, color: l.color }),
+            )
+          : [],
       lists: byPosition(lists.filter((l) => l.spaceId === space.id && isAlive(l))).map((list) => ({
         name: list.name,
         kind: list.kind,
@@ -250,7 +261,12 @@ function listKey(kind: ListKind, name: string): string {
  * - Etiquetas: se crean por nombre si faltan.
  */
 async function mergeSpace(spaceId: string, source: ExportSpace, result: ImportResult): Promise<void> {
-  const existingLabels = (await db.labels.where('spaceId').equals(spaceId).toArray()).filter(isAlive);
+  // Las etiquetas se crean en la mesa del espacio, no en el espacio.
+  const space = await db.spaces.get(spaceId);
+  const workspaceId = space?.workspaceId ?? '';
+  const existingLabels = (await db.labels.where('workspaceId').equals(workspaceId).toArray()).filter(
+    isAlive,
+  );
   const labelId = new Map<string, string>();
   for (const label of existingLabels) labelId.set(label.name.trim().toLowerCase(), label.id);
   let nextLabelPosition = maxPosition(existingLabels) + POSITION_STEP;
@@ -271,7 +287,7 @@ async function mergeSpace(spaceId: string, source: ExportSpace, result: ImportRe
     if (labelId.has(labelKey)) continue;
     const row: Label = {
       ...base(),
-      spaceId,
+      workspaceId,
       ownerId: null,
       name: label.name.trim(),
       color: label.color,
@@ -408,7 +424,7 @@ export async function importExport(spaceId: string, file: ExportFile): Promise<I
   const space = await db.spaces.get(spaceId);
   if (!space) throw new Error('El espacio de destino no existe.');
 
-  await db.transaction('rw', db.lists, db.cards, db.labels, async () => {
+  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
     for (const source of file.spaces) await mergeSpace(spaceId, source, result);
   });
 
