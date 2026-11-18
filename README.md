@@ -277,6 +277,25 @@ Detalles:
   del servidor: ese es el primero que se registró.
 - Lo único que se comparte es el servidor (el espacio en disco). Nada de datos.
 
+### Compartir una mesa de trabajo
+
+Si quieres que alguien trabaje **en tus mismas colecciones**, se hace desde
+**Ajustes → Miembros** (dentro de la mesa):
+
+1. **Invitar miembros** → se copia un enlace.
+2. La persona lo abre y entra: queda como **Miembro**.
+3. Tú (dueño o admin) decides su papel y a qué espacios llega.
+
+| Papel | Puede |
+|---|---|
+| **Dueño** | Todo. Hay uno solo y no puede salir de la mesa |
+| **Admin** | Invitar y quitar gente, cambiar papeles, repartir espacios |
+| **Miembro** | Guardar, editar colecciones y crear espacios |
+
+**Espacios por persona:** por defecto un miembro ve todos. Si le quitas alguno,
+el servidor deja de enviárselo y desaparece de su navegador; además no puede
+escribir en él. Las **etiquetas siguen siendo privadas** de cada persona.
+
 ---
 
 ## Uso diario
