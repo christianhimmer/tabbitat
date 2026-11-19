@@ -170,7 +170,9 @@ create index if not exists idx_spaces_workspace on spaces(workspace_id);
 create index if not exists idx_lists_space on lists(space_id);
 create index if not exists idx_cards_space on cards(space_id);
 create index if not exists idx_cards_list on cards(list_id);
-create index if not exists idx_labels_space on labels(space_id);
+/* El índice de etiquetas se crea después de las migraciones: la columna por la
+   que indexa cambió de space_id a workspace_id y aquí todavía podría no
+   existir la definitiva. */
 create index if not exists idx_spaces_seq on spaces(server_seq);
 create index if not exists idx_lists_seq on lists(server_seq);
 create index if not exists idx_cards_seq on cards(server_seq);
@@ -297,6 +299,9 @@ function migrateLabelScope(): void {
 }
 
 migrateLabelScope();
+
+// Ya con la forma definitiva de la tabla (nueva o migrada).
+db.exec('create index if not exists idx_labels_workspace on labels(workspace_id)');
 
 ensureColumn('users', 'is_admin', 'integer not null default 0');
 ensureColumn('invites', 'code', 'text');
