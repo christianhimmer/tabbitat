@@ -242,8 +242,11 @@ export default function App() {
   );
 
   // Sin servidor no se crea nada: la app arranca en la pantalla de conexión.
+  // Si la mesa seleccionada ya no existe (se borró en otro navegador), se pasa
+  // a la primera: si no, la app se queda apuntando a una mesa fantasma y no
+  // deja hacer nada (ADR-065).
   useEffect(() => {
-    if (workspaceId) return;
+    if (workspaceId && workspaces.some((item) => item.id === workspaceId)) return;
     const first = workspaces[0];
     if (first) setWorkspaceId(first.id);
   }, [workspaces, workspaceId]);
@@ -480,12 +483,24 @@ export default function App() {
     setQuery('');
   };
 
+  /**
+   * Cambia de mesa. Si la mesa no tiene espacios, se crea uno: una mesa sin
+   * espacios deja el tablero vacío y sin nada que pulsar.
+   */
   const selectWorkspace = (id: string) => {
     setWorkspaceId(id);
     setSpaceId(null);
     setQuery('');
     setSelection(null);
     setSettingsOpen(false);
+
+    void (async () => {
+      const list = await listSpaces(id);
+      if (list.length === 0) {
+        const space = await ensureDefaultSpace(id);
+        setSpaceId(space.id);
+      }
+    })();
   };
 
   const addSpace = async (name: string) => {
