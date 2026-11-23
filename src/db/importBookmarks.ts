@@ -6,13 +6,17 @@
  */
 
 import { parseBookmarksHtml } from './bookmarks';
-import { addCards, createList, ensureLabel } from './repo';
+import { addCards, createList, ensureLabel, listLists } from './repo';
+import type { TabList } from './types';
 import { db } from './db';
 import { colorForName } from '@/lib/tabColors';
 import { nameKey } from '@/lib/names';
 
 export interface BookmarkImportResult {
+  /** Colecciones creadas nuevas. */
   lists: number;
+  /** Colecciones que ya estaban en este espacio y se han completado. */
+  reused: number;
   cards: number;
   skipped: number;
   /** Etiquetas distintas que se crearon o reutilizaron. */
@@ -45,13 +49,32 @@ export async function importBookmarks(
   }
 
   let lists = 0;
+  let reused = 0;
   let cards = 0;
   let skipped = 0;
 
+  // Si la colección ya existe en este espacio, se completa en vez de crear una
+  // copia con "(2)". Importar dos veces el mismo archivo deja de duplicar.
+  const existing = new Map<string, TabList>();
+  for (const list of await listLists(spaceId)) {
+    existing.set(nameKey(list.name), list);
+  }
+
   for (const group of groups) {
+    const found = existing.get(nameKey(group.name));
+
     // El export HTML de Raindrop no trae los colores de las colecciones: se
     // derivan del nombre para que el tablero no quede todo gris (ADR-063).
-    const list = await createList(spaceId, group.name, 'collection', colorForName(group.name));
+    const list =
+      found ??
+      (await createList(spaceId, group.name, 'collection', colorForName(group.name)));
+
+    if (found) reused += 1;
+    else {
+      lists += 1;
+      existing.set(nameKey(list.name), list);
+    }
+
     const result = await addCards(
       list.id,
       group.items.map((item) => ({
@@ -64,10 +87,9 @@ export async function importBookmarks(
       })),
     );
 
-    lists += 1;
     cards += result.added;
     skipped += result.skipped;
   }
 
-  return { lists, cards, skipped, tags: labelIds.size };
+  return { lists, reused, cards, skipped, tags: labelIds.size };
 }

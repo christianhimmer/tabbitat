@@ -56,7 +56,8 @@ import {
   type TabsView,
 } from '@/db/uiState';
 import { importAnyFile } from '@/db/toby';
-import { looksLikeBookmarks } from '@/db/bookmarks';
+import { looksLikeBookmarks, parseBookmarksHtml } from '@/db/bookmarks';
+import { nameKey } from '@/lib/names';
 import { importBookmarks } from '@/db/importBookmarks';
 import { db, onLocalWrite } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
@@ -1108,10 +1109,42 @@ export default function App() {
 
       // Marcadores HTML: sirve para Raindrop, Chrome, Edge y Firefox.
       if (looksLikeBookmarks(text)) {
+        // Aviso si esas colecciones ya viven en otro espacio de la mesa: el
+        // importador solo puede completar las de este espacio, así que las
+        // demás acabarían como copias (ADR-064).
+        const groups = parseBookmarksHtml(text);
+        const names = new Set(groups.map((group) => nameKey(group.name)));
+
+        const spacesOfWorkspace = await db.spaces
+          .where('workspaceId')
+          .equals(workspaceId ?? '')
+          .toArray();
+        const spaceNames = new Map(spacesOfWorkspace.map((space) => [space.id, space.name]));
+        const ids = new Set(spacesOfWorkspace.map((space) => space.id));
+
+        const elsewhere = (await db.lists.toArray()).filter(
+          (list) =>
+            list.deletedAt === null &&
+            ids.has(list.spaceId) &&
+            list.spaceId !== spaceId &&
+            names.has(nameKey(list.name)),
+        );
+
+        if (elsewhere.length > 0) {
+          const ejemplo = elsewhere[0]!;
+          const ok = window.confirm(
+            `Se importará en el espacio «${activeSpace?.name ?? ''}».\n\n` +
+              `${elsewhere.length} de ${groups.length} colecciones ya existen en otros espacios de esta mesa ` +
+              `(por ejemplo «${ejemplo.name}», en «${spaceNames.get(ejemplo.spaceId) ?? 'otro espacio'}»).\n\n` +
+              'Se importarán también aquí, como copias. ¿Seguir?',
+          );
+          if (!ok) return;
+        }
+
         const imported = await importBookmarks(spaceId, text, meId);
         setToast(
-          `Importado: ${imported.cards} pestañas · ${imported.lists} colecciones${
-            imported.tags > 0 ? ` · ${imported.tags} etiquetas` : ''
+          `Importado: ${imported.cards} pestañas · ${imported.lists} colecciones nuevas${
+            imported.reused > 0 ? ` · ${imported.reused} completadas` : ''
           }${imported.skipped > 0 ? ` · ${imported.skipped} repetidas` : ''}`,
         );
         return;
