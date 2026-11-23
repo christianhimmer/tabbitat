@@ -8,6 +8,7 @@
 import { parseBookmarksHtml } from './bookmarks';
 import { addCards, createList, ensureLabel } from './repo';
 import { db } from './db';
+import { colorForName } from '@/lib/tabColors';
 import { nameKey } from '@/lib/names';
 
 export interface BookmarkImportResult {
@@ -48,7 +49,9 @@ export async function importBookmarks(
   let skipped = 0;
 
   for (const group of groups) {
-    const list = await createList(spaceId, group.name);
+    // El export HTML de Raindrop no trae los colores de las colecciones: se
+    // derivan del nombre para que el tablero no quede todo gris (ADR-063).
+    const list = await createList(spaceId, group.name, 'collection', colorForName(group.name));
     const result = await addCards(
       list.id,
       group.items.map((item) => ({

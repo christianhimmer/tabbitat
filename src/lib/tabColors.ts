@@ -56,16 +56,20 @@ export function colorLabel(hex: string | null): string | null {
 
 
 /**
- * Color de una etiqueta: el elegido a mano o uno derivado del nombre.
- * Determinista: la misma etiqueta siempre tiene el mismo color.
+ * Color derivado de un texto. Determinista: el mismo nombre siempre da el
+ * mismo color, así que una colección o una etiqueta se reconocen de un vistazo
+ * sin configurar nada.
  */
-export function labelColor(name: string, color: string | null | undefined): string {
-  if (color) return color;
-
+export function colorForName(name: string): string {
   let hash = 0;
   for (let i = 0; i < name.length; i += 1) {
     hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
   }
 
   return COLOR_OPTIONS[hash % COLOR_OPTIONS.length]!.hex;
+}
+
+/** Color de una etiqueta: el elegido a mano o uno derivado del nombre. */
+export function labelColor(name: string, color: string | null | undefined): string {
+  return color ?? colorForName(name);
 }
