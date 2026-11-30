@@ -30,6 +30,8 @@ interface Props {
   labelInfo: ReadonlyMap<string, { name: string; color: string }>;
   /** Hay una pestaña arrastrándose en este momento. */
   dragging: boolean;
+  /** Se acaba de saltar aquí desde una búsqueda: se resalta un momento. */
+  highlighted?: boolean;
   onToggle: () => void;
   onOpenCard: (card: Card) => void;
   onEditCard: (card: Card) => void;
@@ -62,6 +64,7 @@ export function CollectionSection({
   selectedCards,
   labelInfo,
   dragging,
+  highlighted = false,
   onToggle,
   onOpenCard,
   onEditCard,
@@ -128,9 +131,10 @@ export function CollectionSection({
 
   return (
     <section
+      id={`list-${list.id}`}
       className={`collection${over ? ' is-over' : ''}${expanded ? ' is-open' : ''}${
-        listZone ? ` is-drop-${listZone}` : ''
-      }`}
+        highlighted ? ' is-flash' : ''
+      }${listZone ? ` is-drop-${listZone}` : ''}`}
       style={list.color ? { background: `${list.color}1f` } : undefined}
       onDragOver={(event) => {
         if (!hasDragTab(event) && !hasDragCard(event)) return;

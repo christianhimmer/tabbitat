@@ -306,7 +306,7 @@ escribir en él. Las **etiquetas siguen siendo privadas** de cada persona.
 | Guardar todas las abiertas | Panel derecho → **Guardar ventana** |
 | Guardar y cerrar | Panel derecho → **Guardar y cerrar** |
 | Guardar una sola pestaña abierta | Arrástrala desde el panel a una colección |
-| Buscar | `/` o escribe en la barra superior |
+| Buscar | `/` o escribe en la barra superior. Cada resultado dice en qué colección vive y, al pasar el ratón, ofrece **ir a la colección**, **abrir en una pestaña nueva** y **quitar** (con confirmación) |
 | Cambiar de espacio | `Alt+]` / `Alt+[` |
 | Ocultar la lista de espacios | Icono junto a **Tabbitat** (vuelve con la pestaña del borde izquierdo) |
 | Ocultar el panel de pestañas | Icono en la cabecera del panel |

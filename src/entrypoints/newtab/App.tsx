@@ -61,6 +61,7 @@ import { nameKey } from '@/lib/names';
 import { importBookmarks } from '@/db/importBookmarks';
 import { db, onLocalWrite } from '@/db/db';
 import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
+import { cardTitle } from '@/db/types';
 import type { Member, MemberRole, ServerProfile } from '@/sync/client';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
@@ -68,10 +69,10 @@ import { SpaceRail } from './components/SpaceRail';
 import { CollectionSection } from './components/CollectionSection';
 import { CollectionToolbar } from './components/CollectionToolbar';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
-import { TabCard } from './components/TabCard';
 import { TabEditor } from './components/TabEditor';
 import { ExpandIcon, PencilIcon, RailExpandIcon } from './components/icons';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { SearchResultRow } from './components/SearchResultRow';
 import { EdgeTab } from './components/EdgeTab';
 import { MoveDialog } from './components/MoveDialog';
 import { SelectionBar } from './components/SelectionBar';
@@ -222,6 +223,10 @@ export default function App() {
     avatarImage: null,
   });
   const searchRef = useRef<HTMLInputElement>(null);
+  /** Pestaña de un resultado de búsqueda que espera confirmación para quitarse. */
+  const [pendingDelete, setPendingDelete] = useState<Card | null>(null);
+  /** Colección a la que se acaba de saltar desde un resultado: se resalta. */
+  const [focusedList, setFocusedList] = useState<string | null>(null);
   /** Última versión conocida del perfil, para leerla desde bucles de sync. */
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -286,11 +291,22 @@ export default function App() {
     EMPTY_CARDS,
   );
 
-  const listNames = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const list of spaceCollections) map.set(list.id, list.name);
+  /** Nombre y color de cada colección, para los resultados de búsqueda. */
+  const listInfo = useMemo(() => {
+    const map = new Map<string, { name: string; color: string | null }>();
+    for (const list of spaceCollections) map.set(list.id, { name: list.name, color: list.color });
     return map;
   }, [spaceCollections]);
+
+  // Al saltar desde un resultado, se deja la colección a la vista y se resalta
+  // un momento para que se vea dónde ha aterrizado el usuario.
+  useEffect(() => {
+    if (!focusedList) return;
+    const element = document.getElementById(`list-${focusedList}`);
+    element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = window.setTimeout(() => setFocusedList(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [focusedList]);
 
   useEffect(() => {
     if (!toast) return;
@@ -481,6 +497,20 @@ export default function App() {
   const selectSpace = (id: string) => {
     setSpaceId(id);
     setQuery('');
+  };
+
+  /**
+   * Salir de la búsqueda e ir a la colección donde vive una pestaña. Se quitan
+   * los filtros y se despliega la colección: si no, el salto puede caer en un
+   * tablero que no la muestra.
+   */
+  const jumpToCollection = (card: Card) => {
+    setQuery('');
+    setSelection(null);
+    setColorFilter(null);
+    setTagFilter(null);
+    setExpanded((previous) => new Set(previous).add(card.listId));
+    setFocusedList(card.listId);
   };
 
   /**
@@ -1859,20 +1889,22 @@ export default function App() {
             results.length === 0 ? (
               <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
             ) : (
-              <div className={`tabs-grid is-${view}`}>
+              <div className="search-results">
                 {results.map((card) => (
-                  <TabCard
+                  <SearchResultRow
                     key={card.id}
                     card={card}
-                    listName={listNames.get(card.listId)}
+                    listName={listInfo.get(card.listId)?.name ?? 'Sin colección'}
+                    listColor={listInfo.get(card.listId)?.color ?? null}
                     selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
                     tags={card.labelIds
                       .map((id) => labelInfo.get(id))
                       .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
                     onSelect={toggleTabSelection}
                     onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
-                    onDelete={(row) => void deleteCard(row.id)}
-                    onEdit={setEditing}
+                    onOpenNew={(row) => void browser.tabs.create({ url: row.url, active: true })}
+                    onJump={jumpToCollection}
+                    onDelete={setPendingDelete}
                   />
                 ))}
               </div>
@@ -1893,6 +1925,7 @@ export default function App() {
                 <CollectionSection
                   key={list.id}
                   list={list}
+                  highlighted={focusedList === list.id}
                   cards={grouped[list.id] ?? EMPTY_CARDS}
                   view={view}
                   expanded={expanded.has(list.id)}
@@ -1963,6 +1996,25 @@ export default function App() {
               setEditing(null);
               setToast('Pestaña actualizada');
             })();
+          }}
+        />
+      )}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="¿Quitar esta pestaña?"
+          body={`“${cardTitle(pendingDelete)}” se quitará de “${
+            listInfo.get(pendingDelete.listId)?.name ?? 'su colección'
+          }”. Las demás pestañas de la colección no se tocan.`}
+          confirmLabel="Quitar"
+          danger
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const card = pendingDelete;
+            setPendingDelete(null);
+            void deleteCard(card.id).then(() =>
+              setToast(`Pestaña quitada de “${listInfo.get(card.listId)?.name ?? 'la colección'}”`),
+            );
           }}
         />
       )}

@@ -160,6 +160,39 @@ export function PencilIcon({ className }: Props) {
   );
 }
 
+/** Flecha a la derecha: ir a la colección donde vive la pestaña. */
+export function ArrowRightIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+/** Caja con flecha saliendo: abrir en una pestaña nueva del navegador. */
+export function ExternalIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M13 5h6v6" />
+      <path d="m19 5-8 8" />
+      <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+    </svg>
+  );
+}
+
+/** Papelera: quitar una pestaña de su colección. */
+export function TrashIcon({ className }: Props) {
+  return (
+    <svg {...base} className={`icon ${className ?? ''}`}>
+      <path d="M4 7h16" />
+      <path d="M10 4h4" />
+      <path d="M6 7v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
 /** Engranaje: ajustes. */
 export function GearIcon({ className }: Props) {
   return (
