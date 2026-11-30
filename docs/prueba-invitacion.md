@@ -31,7 +31,7 @@ Si no aparece en la lista, tu edición de Windows no lo tiene: usa la opción B.
 El ZIP está en Rojelio:
 
 ```
-/home/christian/proyectos/Tabbitat/.output/tabbitat-0.1.0-chrome.zip
+/home/christian/proyectos/Tabbitat/.output/tabbitat-1.0.1-chrome.zip
 ```
 
 Llévalo como quieras (OneDrive, Tailscale, un pendrive) y descomprímelo en tu

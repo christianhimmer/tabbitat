@@ -49,7 +49,7 @@ curl http://localhost:8787/health
 Debería responder algo como:
 
 ```json
-{"ok":true,"service":"tabbitat-sync","version":"0.1.0"}
+{"ok":true,"service":"tabbitat-sync","version":"1.0.1"}
 ```
 
 Luego compila la extensión y cárgala en el navegador:
