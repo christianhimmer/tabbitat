@@ -15,6 +15,8 @@ todos tus navegadores con **tu propio servidor**.
 > **extensión** (Chrome, Edge, Comet o Firefox). La extensión **no funciona
 > sola**: está pensada para que tus datos vivan en tu servidor.
 
+**Sitio del proyecto:** <https://christianhimmer.github.io/tabbitat/>
+
 ---
 
 ## Índice
