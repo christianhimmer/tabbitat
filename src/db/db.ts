@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Card, Label, Space, TabList, Workspace } from './types';
+import type { Card, Label, Note, Space, TabList, Workspace } from './types';
 
 /** Fila de la tabla `meta`: ajustes simples y cursores de sync. */
 export interface MetaRow {
@@ -13,6 +13,7 @@ class TabbitatDB extends Dexie {
   lists!: EntityTable<TabList, 'id'>;
   cards!: EntityTable<Card, 'id'>;
   labels!: EntityTable<Label, 'id'>;
+  notes!: EntityTable<Note, 'id'>;
   meta!: EntityTable<MetaRow, 'key'>;
 
   constructor() {
@@ -106,6 +107,17 @@ class TabbitatDB extends Dexie {
           else await labels.delete(label.id);
         }
       });
+
+    // v4 — notas dentro de las colecciones. Tabla nueva, sin migrar datos.
+    this.version(4).stores({
+      workspaces: 'id, position',
+      spaces: 'id, kind, serverSpaceId, position, workspaceId',
+      lists: 'id, spaceId, position, [spaceId+kind], [spaceId+position]',
+      cards: 'id, spaceId, listId, position, [listId+position], [spaceId+updatedAt]',
+      labels: 'id, workspaceId, ownerId, [workspaceId+name]',
+      notes: 'id, spaceId, listId, position, [listId+position], [spaceId+updatedAt]',
+      meta: 'key',
+    });
   }
 }
 

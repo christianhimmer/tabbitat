@@ -89,6 +89,22 @@ export interface Card extends Syncable {
 }
 
 /**
+ * Nota libre dentro de una colección.
+ *
+ * No es una pestaña: no tiene URL ni se abre en el navegador, y se escribe en
+ * su propio editor sin salir del tablero. El cuerpo va en Markdown.
+ */
+export interface Note extends Syncable {
+  spaceId: string;
+  listId: string;
+  title: string;
+  /** Cuerpo en Markdown. Puede quedar vacío. */
+  body: string;
+  position: number;
+  createdAt: number;
+}
+
+/**
  * Etiqueta: **privada de quien la creó**. `ownerId` null = usuario local.
  * Cuando haya servidor, las etiquetas de otras personas no se listan.
  */
@@ -108,4 +124,9 @@ export interface Label extends Syncable {
 /** Título visible de una tarjeta. */
 export function cardTitle(card: Card): string {
   return card.customTitle?.trim() || card.title?.trim() || card.url;
+}
+
+/** Título visible de una nota. */
+export function noteTitle(note: Note): string {
+  return note.title.trim() || 'Sin título';
 }

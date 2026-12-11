@@ -22,14 +22,18 @@ import {
   listWorkspaces,
   listSessions,
   listSpaces,
+  createNote,
+  deleteNote,
   mergeLists,
   moveCard,
   moveList,
   moveListToSpace,
   moveSpace,
+  notesByList,
   renameLabel,
   renameList,
   searchCards,
+  searchNotes,
   sessionUrls,
   setCardLabelsByNames,
   setLabelColor,
@@ -38,6 +42,7 @@ import {
   sortSpacesByName,
   touch,
   updateCard,
+  updateNote,
   updateSpace,
   updateWorkspace,
 } from '@/db/repo';
@@ -60,8 +65,8 @@ import { looksLikeBookmarks, parseBookmarksHtml } from '@/db/bookmarks';
 import { nameKey } from '@/lib/names';
 import { importBookmarks } from '@/db/importBookmarks';
 import { db, onLocalWrite } from '@/db/db';
-import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
-import { cardTitle } from '@/db/types';
+import type { Card, Label, Note, Space, TabList, Workspace } from '@/db/types';
+import { cardTitle, noteTitle } from '@/db/types';
 import type { Member, MemberRole, ServerProfile } from '@/sync/client';
 import type { DragTab } from '@/lib/drag';
 import { hostOf, isSavableUrl } from '@/lib/url';
@@ -70,6 +75,8 @@ import { CollectionSection } from './components/CollectionSection';
 import { CollectionToolbar } from './components/CollectionToolbar';
 import { OpenTabsPanel } from './components/OpenTabsPanel';
 import { TabEditor } from './components/TabEditor';
+import { NoteEditor } from './components/NoteEditor';
+import { NoteCard } from './components/NoteCard';
 import { ExpandIcon, PencilIcon, RailExpandIcon } from './components/icons';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { SearchResultRow } from './components/SearchResultRow';
@@ -92,11 +99,14 @@ import { useCurrentWindowId, type OpenTab } from './hooks/useOpenTabs';
 const EMPTY_LISTS: TabList[] = [];
 const EMPTY_CARDS: Card[] = [];
 const EMPTY_GROUPED: Record<string, Card[]> = {};
+const EMPTY_NOTES: Note[] = [];
+const EMPTY_NOTES_GROUPED: Record<string, Note[]> = {};
 const EMPTY_SPACES: Space[] = [];
 const EMPTY_WORKSPACES: Workspace[] = [];
 /** Cómo se llama cada tipo de fila, en singular y en plural. */
 const ENTITY_NAMES: Record<string, [string, string]> = {
   card: ['pestaña', 'pestañas'],
+  note: ['nota', 'notas'],
   list: ['colección', 'colecciones'],
   space: ['espacio', 'espacios'],
   label: ['etiqueta', 'etiquetas'],
@@ -168,6 +178,8 @@ export default function App() {
   const [dragActive, setDragActive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [editing, setEditing] = useState<Card | null>(null);
+  const [editingNote, setEditingNote] = useState<{ note: Note; listName: string } | null>(null);
+  const [pendingNoteDelete, setPendingNoteDelete] = useState<Note | null>(null);
   const [editingSpace, setEditingSpace] = useState(false);
   const [spaceName, setSpaceName] = useState('');
   const [spaceColor, setSpaceColor] = useState<string | null>(null);
@@ -268,6 +280,12 @@ export default function App() {
     EMPTY_GROUPED,
   );
 
+  const notesGrouped = useLiveQuery(
+    () => (spaceId ? notesByList(spaceId) : Promise.resolve(EMPTY_NOTES_GROUPED)),
+    [spaceId],
+    EMPTY_NOTES_GROUPED,
+  );
+
   // Al sincronizar, las etiquetas llegan con el id del usuario en el servidor;
   // antes de conectar, con null. Se usa el mismo criterio para listarlas.
   const meId = connections[0]?.userId ?? null;
@@ -289,6 +307,12 @@ export default function App() {
     () => (spaceId && query.trim() ? searchCards(spaceId, query) : Promise.resolve(EMPTY_CARDS)),
     [spaceId, query],
     EMPTY_CARDS,
+  );
+
+  const noteResults = useLiveQuery(
+    () => (spaceId && query.trim() ? searchNotes(spaceId, query) : Promise.resolve(EMPTY_NOTES)),
+    [spaceId, query],
+    EMPTY_NOTES,
   );
 
   /** Nombre y color de cada colección, para los resultados de búsqueda. */
@@ -821,6 +845,24 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Cierra el editor y descarta la nota si quedó vacía sin guardar. */
+  const closeNoteEditor = async (note: Note | null) => {
+    setEditingNote(null);
+    if (!note) return;
+    const row = await db.notes.get(note.id);
+    if (row && row.deletedAt === null && !row.title.trim() && !row.body.trim()) {
+      await deleteNote(note.id);
+    }
+  };
+
+  /** Crea una nota vacía en la colección y abre su editor. */
+  const newNote = async (list: TabList) => {
+    const note = await createNote(list.id);
+    if (!note) return;
+    setExpanded((current) => new Set(current).add(list.id));
+    setEditingNote({ note, listName: list.name });
   };
 
   /** Guarda un grupo de pestañas de Chrome como colección nueva, con su color. */
@@ -1755,7 +1797,9 @@ export default function App() {
                 <h1>Resultados</h1>
                 <span className="space-sep" aria-hidden="true" />
                 <span className="space-stat">
-                  {results.length} {results.length === 1 ? 'pestaña' : 'pestañas'} para “{query.trim()}”
+                  {results.length + noteResults.length}{' '}
+                  {results.length + noteResults.length === 1 ? 'resultado' : 'resultados'} para “
+                  {query.trim()}”
                 </span>
               </div>
             </div>
@@ -1886,28 +1930,53 @@ export default function App() {
           )}
 
           {searching ? (
-            results.length === 0 ? (
+            results.length === 0 && noteResults.length === 0 ? (
               <p className="empty-small">Nada por aquí. Prueba con otra palabra.</p>
             ) : (
-              <div className="search-results">
-                {results.map((card) => (
-                  <SearchResultRow
-                    key={card.id}
-                    card={card}
-                    listName={listInfo.get(card.listId)?.name ?? 'Sin colección'}
-                    listColor={listInfo.get(card.listId)?.color ?? null}
-                    selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
-                    tags={card.labelIds
-                      .map((id) => labelInfo.get(id))
-                      .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
-                    onSelect={toggleTabSelection}
-                    onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
-                    onOpenNew={(row) => void browser.tabs.create({ url: row.url, active: true })}
-                    onJump={jumpToCollection}
-                    onDelete={setPendingDelete}
-                  />
-                ))}
-              </div>
+              <>
+                {noteResults.length > 0 && (
+                  <div className="search-results search-notes">
+                    <p className="search-group">Notas</p>
+                    {noteResults.map((note) => (
+                      <NoteCard
+                        key={note.id}
+                        note={note}
+                        listName={listInfo.get(note.listId)?.name ?? 'Sin colección'}
+                        onOpen={(row) =>
+                          setEditingNote({
+                            note: row,
+                            listName: listInfo.get(row.listId)?.name ?? 'Nota',
+                          })
+                        }
+                        onDelete={setPendingNoteDelete}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {results.length > 0 && (
+                  <div className="search-results">
+                    {noteResults.length > 0 && <p className="search-group">Pestañas</p>}
+                    {results.map((card) => (
+                      <SearchResultRow
+                        key={card.id}
+                        card={card}
+                        listName={listInfo.get(card.listId)?.name ?? 'Sin colección'}
+                        listColor={listInfo.get(card.listId)?.color ?? null}
+                        selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
+                        tags={card.labelIds
+                          .map((id) => labelInfo.get(id))
+                          .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
+                        onSelect={toggleTabSelection}
+                        onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
+                        onOpenNew={(row) => void browser.tabs.create({ url: row.url, active: true })}
+                        onJump={jumpToCollection}
+                        onDelete={setPendingDelete}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )
           ) : lists.length === 0 ? (
             <div className="empty">
@@ -1927,6 +1996,7 @@ export default function App() {
                   list={list}
                   highlighted={focusedList === list.id}
                   cards={grouped[list.id] ?? EMPTY_CARDS}
+                  notes={notesGrouped[list.id] ?? EMPTY_NOTES}
                   view={view}
                   expanded={expanded.has(list.id)}
                   selected={selection?.kind === 'collections' && selection.ids.includes(list.id)}
@@ -1944,6 +2014,9 @@ export default function App() {
                   onOpenAll={() => void openAll(list)}
                   onRestore={() => void restoreSession(list)}
                   onSaveCurrent={() => void saveCurrentInto(list)}
+                  onNewNote={() => void newNote(list)}
+                  onOpenNote={(note) => setEditingNote({ note, listName: list.name })}
+                  onDeleteNote={(note) => setPendingNoteDelete(note)}
                   onRename={(name) => void renameList(list.id, name)}
                   onSort={() => void sortList(list)}
                   onDelete={() => void removeList(list)}
@@ -1980,6 +2053,42 @@ export default function App() {
         >
           <ExpandIcon />
         </EdgeTab>
+      )}
+
+      {editingNote && (
+        <NoteEditor
+          note={editingNote.note}
+          listName={editingNote.listName}
+          onClose={() => void closeNoteEditor(editingNote.note)}
+          onSave={(changes) => {
+            void (async () => {
+              await updateNote(editingNote.note.id, changes);
+              setEditingNote(null);
+              setToast('Nota guardada');
+            })();
+          }}
+          onDelete={() => {
+            setPendingNoteDelete(editingNote.note);
+            setEditingNote(null);
+          }}
+        />
+      )}
+
+      {pendingNoteDelete && (
+        <ConfirmDialog
+          title="¿Quitar esta nota?"
+          body={`“${noteTitle(pendingNoteDelete)}” se quitará de “${
+            listInfo.get(pendingNoteDelete.listId)?.name ?? 'su colección'
+          }”. Las demás notas y pestañas no se tocan.`}
+          confirmLabel="Quitar"
+          danger
+          onCancel={() => setPendingNoteDelete(null)}
+          onConfirm={() => {
+            const note = pendingNoteDelete;
+            setPendingNoteDelete(null);
+            void deleteNote(note.id);
+          }}
+        />
       )}
 
       {editing && (

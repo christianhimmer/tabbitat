@@ -4,16 +4,19 @@ import {
   addCards,
   base,
   createList,
+  createNote,
   createSession,
   deleteCard,
   ensureDefaultSpace,
   listCards,
   listLists,
+  listNotes,
   listSessions,
   updateCard,
 } from './repo';
 import {
   EXPORT_FORMAT,
+  EXPORT_VERSION,
   buildExport,
   exportFileName,
   exportToJson,
@@ -52,6 +55,7 @@ async function seed() {
 
   const [react] = await listCards(collection.id);
   await updateCard(react!.id, { note: 'leer con calma', labelIds: [label.id] });
+  await createNote(collection.id, { title: 'Receta', body: '## Ingredientes\n- harina\n- agua' });
 
   return { space, collection, session, label };
 }
@@ -62,7 +66,7 @@ describe('exportar', () => {
     const file = await buildExport();
 
     expect(file.format).toBe(EXPORT_FORMAT);
-    expect(file.version).toBe(1);
+    expect(file.version).toBe(EXPORT_VERSION);
     expect(file.spaces).toHaveLength(1);
 
     const [space] = file.spaces;
@@ -76,6 +80,7 @@ describe('exportar', () => {
     const dev = space?.lists.find((l) => l.name === 'Dev');
     expect(dev?.cards.map((c) => c.url)).toEqual(['https://react.dev', 'https://vite.dev']);
     expect(dev?.cards[0]?.labels).toEqual(['Leer']);
+    expect(dev?.notes?.map((n) => n.title)).toEqual(['Receta']);
   });
 
   it('no exporta entidades borradas', async () => {
@@ -162,6 +167,11 @@ describe('importar', () => {
     expect(cards.map((c) => c.url)).toEqual(['https://react.dev', 'https://vite.dev']);
     expect(cards[0]?.note).toBe('leer con calma');
     expect(await listCards(sessions[0]!.id)).toHaveLength(2);
+
+    const notes = await listNotes(collections[0]!.id);
+    expect(notes.map((note) => note.title)).toEqual(['Receta']);
+    expect(notes[0]?.body).toContain('harina');
+    expect(result.notesAdded).toBe(1);
   });
 
   it('vuelve a enlazar etiquetas por nombre', async () => {
@@ -194,10 +204,13 @@ describe('importar', () => {
       listsMerged: 2,
       cardsAdded: 0,
       cardsSkipped: 4,
+      notesAdded: 0,
+      notesSkipped: 1,
       labelsCreated: 0,
     });
     expect(await listLists(space.id)).toHaveLength(1);
     expect(await db.cards.count()).toBe(4);
+    expect(await db.notes.count()).toBe(1);
   });
 
   it('falla si el espacio destino no existe', async () => {

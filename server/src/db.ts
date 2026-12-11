@@ -151,6 +151,21 @@ create table if not exists cards (
 
 /* Las etiquetas son de la mesa, no del espacio: la misma etiqueta sirve en
  * cualquier espacio (ADR-060). */
+/* Notas libres dentro de una colección: texto en Markdown, sin URL. */
+create table if not exists notes (
+  id         text primary key,
+  space_id   text not null references spaces(id) on delete cascade,
+  list_id    text not null references lists(id) on delete cascade,
+  title      text not null default '',
+  body       text not null default '',
+  position   integer not null default 0,
+  created_at integer not null,
+  updated_at integer not null,
+  rev        text not null,
+  deleted_at integer,
+  server_seq integer not null default 0
+);
+
 create table if not exists labels (
   id           text primary key,
   workspace_id text not null references workspaces(id) on delete cascade,
@@ -170,12 +185,15 @@ create index if not exists idx_spaces_workspace on spaces(workspace_id);
 create index if not exists idx_lists_space on lists(space_id);
 create index if not exists idx_cards_space on cards(space_id);
 create index if not exists idx_cards_list on cards(list_id);
+create index if not exists idx_notes_space on notes(space_id);
+create index if not exists idx_notes_list on notes(list_id);
 /* El índice de etiquetas se crea después de las migraciones: la columna por la
    que indexa cambió de space_id a workspace_id y aquí todavía podría no
    existir la definitiva. */
 create index if not exists idx_spaces_seq on spaces(server_seq);
 create index if not exists idx_lists_seq on lists(server_seq);
 create index if not exists idx_cards_seq on cards(server_seq);
+create index if not exists idx_notes_seq on notes(server_seq);
 create index if not exists idx_labels_seq on labels(server_seq);
 `);
 
@@ -335,6 +353,7 @@ export function nextSeq(): number {
          union all select server_seq from spaces
          union all select server_seq from lists
          union all select server_seq from cards
+         union all select server_seq from notes
          union all select server_seq from labels
        )`,
     )
@@ -351,6 +370,7 @@ export function currentSeq(): number {
          union all select server_seq from spaces
          union all select server_seq from lists
          union all select server_seq from cards
+         union all select server_seq from notes
          union all select server_seq from labels
        )`,
     )

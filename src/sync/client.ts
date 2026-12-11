@@ -68,7 +68,7 @@ export interface Invite {
 }
 
 export interface ServerChange {
-  entity: 'workspace' | 'space' | 'list' | 'card' | 'label';
+  entity: 'workspace' | 'space' | 'list' | 'card' | 'note' | 'label';
   data: Record<string, unknown>;
 }
 

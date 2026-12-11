@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import type { Card, TabList } from '@/db/types';
+import type { Card, Note, TabList } from '@/db/types';
 import type { TabsView } from '@/db/uiState';
 import {
   getDragCard,
@@ -14,11 +14,14 @@ import {
 } from '@/lib/drag';
 import { COLOR_OPTIONS } from '@/lib/tabColors';
 import { DotsIcon, OpenAllIcon, PlusIcon } from './icons';
+import { NoteCard } from './NoteCard';
 import { TabCard } from './TabCard';
 
 interface Props {
   list: TabList;
   cards: Card[];
+  /** Notas guardadas en esta colección. */
+  notes: Note[];
   /** Cómo se dibujan las pestañas dentro. */
   view: TabsView;
   expanded: boolean;
@@ -37,6 +40,9 @@ interface Props {
   onEditCard: (card: Card) => void;
   onSelectCard: (card: Card) => void;
   onDeleteCard: (card: Card) => void;
+  onNewNote: () => void;
+  onOpenNote: (note: Note) => void;
+  onDeleteNote: (note: Note) => void;
   onOpenAll: () => void;
   onRestore: () => void;
   onSaveCurrent: () => void;
@@ -57,6 +63,7 @@ interface Props {
 export function CollectionSection({
   list,
   cards,
+  notes,
   view,
   expanded,
   selected,
@@ -70,6 +77,9 @@ export function CollectionSection({
   onEditCard,
   onSelectCard,
   onDeleteCard,
+  onNewNote,
+  onOpenNote,
+  onDeleteNote,
   onOpenAll,
   onRestore,
   onSaveCurrent,
@@ -231,6 +241,12 @@ export function CollectionSection({
             </h2>
             <p className="collection-meta">
               {cards.length} {cards.length === 1 ? 'pestaña' : 'pestañas'}
+              {notes.length > 0 && (
+                <>
+                  {' · '}
+                  {notes.length} {notes.length === 1 ? 'nota' : 'notas'}
+                </>
+              )}
             </p>
           </div>
         )}
@@ -276,6 +292,14 @@ export function CollectionSection({
                 </span>
                 Guardar pestaña actual
               </button>
+              {!isSession && (
+                <button type="button" role="menuitem" onClick={() => run(onNewNote)}>
+                  <span className="menu-icon" aria-hidden="true">
+                    📝
+                  </span>
+                  Nueva nota
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -329,8 +353,25 @@ export function CollectionSection({
 
       {expanded && (
         <div className="collection-body">
+          {notes.length > 0 && (
+            <div className="notes-grid">
+              {notes.map((note) => (
+                <NoteCard
+                  key={note.id}
+                  note={note}
+                  onOpen={onOpenNote}
+                  onDelete={onDeleteNote}
+                />
+              ))}
+            </div>
+          )}
+
           {cards.length === 0 ? (
-            <p className="empty-small">Vacía. Arrastra pestañas desde el panel derecho.</p>
+            notes.length === 0 && (
+              <p className="empty-small">
+                Vacía. Arrastra pestañas desde el panel derecho o crea una nota con ⋯.
+              </p>
+            )
           ) : (
             <div className={`tabs-grid is-${view}`}>
               {cards.map((card, index) => (

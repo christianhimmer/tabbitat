@@ -3,7 +3,7 @@
  * (snake_case, SQLite). Todo en un solo sitio para que no se desincronicen.
  */
 
-import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
+import type { Card, Label, Note, Space, TabList, Workspace } from '@/db/types';
 import type { ServerChange } from './client';
 
 type Row = Record<string, unknown>;
@@ -83,8 +83,22 @@ export function cardToServer(row: Card): Row {
   };
 }
 
-export function labelToServer(row: Label): Row {
+export function noteToServer(row: Note): Row {
   return {
+    id: row.id,
+    space_id: row.spaceId,
+    list_id: row.listId,
+    title: row.title,
+    body: row.body,
+    position: row.position,
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+    rev: row.rev,
+    deleted_at: row.deletedAt,
+  };
+}
+
+export function labelToServer(row: Label): Row {  return {
     id: row.id,
     workspace_id: row.workspaceId,
     name: row.name,
@@ -170,8 +184,18 @@ export function cardFromServer(data: Row): Card {
   };
 }
 
-export function labelFromServer(data: Row): Label {
+export function noteFromServer(data: Row): Note {
   return {
+    ...base(data),
+    spaceId: str(data.space_id),
+    listId: str(data.list_id),
+    title: str(data.title),
+    body: str(data.body),
+    position: num(data.position),
+  };
+}
+
+export function labelFromServer(data: Row): Label {  return {
     ...base(data),
     workspaceId: str(data.workspace_id, str(data.space_id)),
     ownerId: strOrNull(data.owner_id),
@@ -185,7 +209,7 @@ export function labelFromServer(data: Row): Label {
 export function changeToLocal(
   change: ServerChange,
   connectionId: string,
-): { table: string; row: Workspace | Space | TabList | Card | Label } | null {
+): { table: string; row: Workspace | Space | TabList | Card | Note | Label } | null {
   switch (change.entity) {
     case 'workspace':
       return { table: 'workspaces', row: workspaceFromServer(change.data, connectionId) };
@@ -195,6 +219,8 @@ export function changeToLocal(
       return { table: 'lists', row: listFromServer(change.data) };
     case 'card':
       return { table: 'cards', row: cardFromServer(change.data) };
+    case 'note':
+      return { table: 'notes', row: noteFromServer(change.data) };
     case 'label':
       return { table: 'labels', row: labelFromServer(change.data) };
     default:

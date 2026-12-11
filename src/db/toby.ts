@@ -28,7 +28,7 @@
  * | `cards[].customTitle` | `card.customTitle` (solo si cambia)       |
  * | `cards[].customDescription` | `card.note` (lo escribió el usuario) |
  * | `cards[].description` | se descarta: es la meta de la página      |
- * | `cards[].url = /note.html` | se omite: es una nota, no una pestaña |
+ * | `cards[].url = /note.html` | `note` (título y cuerpo), no una tarjeta |
  *
  * Nada de esto toca la API de Toby: se trabaja sobre el archivo que el propio
  * usuario descarga. Ver ADR-011.
@@ -52,9 +52,15 @@ export interface TobyCard {
   favIconUrl: string | null;
 }
 
+export interface TobyNote {
+  title: string;
+  body: string;
+}
+
 export interface TobyList {
   title: string;
   cards: TobyCard[];
+  notes: TobyNote[];
 }
 
 export interface TobyGroup {
@@ -76,6 +82,39 @@ export interface TobyImportResult extends ImportResult {
 
 function isTobyExport(value: unknown): value is { version: number; groups: unknown[] } {
   return isRecord(value) && typeof value.version === 'number' && Array.isArray(value.groups);
+}
+
+/** Toby guarda las notas como tarjetas con esta URL falsa. */
+function isNoteUrl(url: string): boolean {
+  return /(^|\/)note\.html$/i.test(url.trim());
+}
+
+/** Toby guarda las notas como HTML de `contenteditable`; aquí se vuelven texto. */
+function htmlToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(div|p|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<\/(ul|ol)>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function toNote(raw: Record<string, unknown>): TobyNote | null {
+  const title = stringOr(raw.customTitle, '').trim() || stringOr(raw.title, '').trim();
+  const body = htmlToText(
+    stringOr(raw.customDescription, '').trim() || stringOr(raw.description, '').trim(),
+  );
+  if (!title && !body) return null;
+  // El título de relleno de Toby no aporta nada.
+  return { title: title === 'New note' ? '' : title, body };
 }
 
 function toCard(raw: Record<string, unknown>): TobyCard | null {
@@ -119,8 +158,17 @@ export function parseTobyExport(text: string): ParsedToby {
       if (!isRecord(rawList)) continue;
 
       const cards: TobyCard[] = [];
+      const notes: TobyNote[] = [];
       for (const rawCard of Array.isArray(rawList.cards) ? rawList.cards : []) {
         if (!isRecord(rawCard)) continue;
+
+        if (isNoteUrl(stringOr(rawCard.url, ''))) {
+          const note = toNote(rawCard);
+          if (note) notes.push(note);
+          else skipped += 1;
+          continue;
+        }
+
         const card = toCard(rawCard);
         if (!card) {
           skipped += 1;
@@ -130,7 +178,7 @@ export function parseTobyExport(text: string): ParsedToby {
       }
 
       // Las listas vacías se conservan: el usuario las creó a propósito.
-      lists.push({ title: stringOr(rawList.title, '').trim() || 'Sin título', cards });
+      lists.push({ title: stringOr(rawList.title, '').trim() || 'Sin título', cards, notes });
     }
 
     groups.push({
@@ -173,6 +221,11 @@ export function tobyToExportFile(parsed: ParsedToby): ExportFile {
             icon: null,
             color: null,
             position: (listIndex + 1) * POSITION_STEP,
+            notes: list.notes.map((note, noteIndex) => ({
+              title: note.title,
+              body: note.body,
+              position: (noteIndex + 1) * POSITION_STEP,
+            })),
             cards: list.cards.map((card, cardIndex) => ({
               url: card.url,
               title: card.title,

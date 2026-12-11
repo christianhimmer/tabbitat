@@ -29,7 +29,37 @@ describe('markdown de notas', () => {
     expect(renderMarkdown('uno\ndos')).toBe('uno<br>dos');
   });
 
+  it('convierte títulos, citas y listas numeradas', () => {
+    expect(renderMarkdown('# Grande')).toBe('<h1>Grande</h1>');
+    expect(renderMarkdown('### Pequeño')).toBe('<h3>Pequeño</h3>');
+    expect(renderMarkdown('> cita')).toBe('<blockquote>cita</blockquote>');
+    expect(renderMarkdown('1. uno\n2. dos')).toBe('<ol><li>uno</li><li>dos</li></ol>');
+  });
+
+  it('convierte listas de tareas con casilla', () => {
+    const html = renderMarkdown('- [ ] pendiente\n- [x] hecha');
+    expect(html).toContain('<input type="checkbox" disabled>');
+    expect(html).toContain('<input type="checkbox" disabled checked>');
+    expect(html).toContain('pendiente');
+  });
+
+  it('respeta los bloques de código y no interpreta dentro', () => {
+    const html = renderMarkdown('```\n**no va en negrita**\n```');
+    expect(html).toBe('<pre><code>**no va en negrita**</code></pre>');
+  });
+
+  it('acepta solo la etiqueta <u> y nada más de HTML', () => {
+    expect(renderMarkdown('<u>subrayado</u>')).toBe('<u>subrayado</u>');
+    const html = renderMarkdown('<u onclick="x()">malo</u>');
+    expect(html).toContain('&lt;u onclick=');
+    expect(html).not.toContain('<u ');
+  });
+
   it('stripMarkdown deja texto limpio', () => {
     expect(stripMarkdown('**hola** y `código`')).toBe('hola y código');
+  });
+
+  it('stripMarkdown quita títulos, listas y citas', () => {
+    expect(stripMarkdown('## Título\n- uno\n- [ ] dos\n> cita')).toBe('Título\nuno\ndos\ncita');
   });
 });

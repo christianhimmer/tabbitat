@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import { db, currentSeq, nextSeq } from './db.js';
 
-export type EntityKind = 'workspace' | 'space' | 'list' | 'card' | 'label';
+export type EntityKind = 'workspace' | 'space' | 'list' | 'card' | 'note' | 'label';
 
 export interface Change {
   entity: EntityKind;
@@ -26,11 +26,12 @@ const TABLES: Record<EntityKind, string> = {
   space: 'spaces',
   list: 'lists',
   card: 'cards',
+  note: 'notes',
   label: 'labels',
 };
 
 /** Orden de aplicación: primero el padre, después el hijo. */
-const ORDER: EntityKind[] = ['workspace', 'space', 'list', 'card', 'label'];
+const ORDER: EntityKind[] = ['workspace', 'space', 'list', 'card', 'note', 'label'];
 
 const COLUMNS: Record<EntityKind, string[]> = {
   workspace: [
@@ -57,6 +58,18 @@ const COLUMNS: Record<EntityKind, string[]> = {
     'favicon_url',
     'note',
     'label_ids',
+    'position',
+    'created_at',
+    'updated_at',
+    'rev',
+    'deleted_at',
+  ],
+  note: [
+    'id',
+    'space_id',
+    'list_id',
+    'title',
+    'body',
     'position',
     'created_at',
     'updated_at',
@@ -264,6 +277,17 @@ export function pullChanges(userId: string, cursor: number, limit: number) {
         `select c.* from cards c join spaces s on s.id = c.space_id
           where (${childClause}) and c.server_seq > ?
           order by c.server_seq limit ?`,
+      )
+      .all(...spaceParams, cursor, limit) as Array<Record<string, unknown>>,
+  );
+
+  push(
+    'note',
+    db
+      .prepare(
+        `select n.* from notes n join spaces s on s.id = n.space_id
+          where (${childClause}) and n.server_seq > ?
+          order by n.server_seq limit ?`,
       )
       .all(...spaceParams, cursor, limit) as Array<Record<string, unknown>>,
   );

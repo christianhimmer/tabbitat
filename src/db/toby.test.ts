@@ -77,13 +77,14 @@ beforeEach(async () => {
 });
 
 describe('parseTobyExport', () => {
-  it('lee grupos, listas y tarjetas, y omite las notas', () => {
+  it('lee grupos, listas, tarjetas y separa las notas', () => {
     const parsed = parseTobyExport(TOBY_TEXT);
 
     expect(parsed.version).toBe(4);
     expect(parsed.groups.map((g) => g.name)).toEqual(['My Collections', 'XO Company']);
     expect(parsed.groups[0]?.lists.map((l) => l.title)).toEqual(['Pagos', 'Vacía']);
-    expect(parsed.skipped).toBe(1);
+    expect(parsed.groups[0]?.lists[0]?.notes).toEqual([{ title: 'Nota', body: 'no es una pestaña' }]);
+    expect(parsed.skipped).toBe(0);
   });
 
   it('mapea customTitle solo si cambia y customDescription a nota', () => {
@@ -126,12 +127,13 @@ describe('importar un export de Toby', () => {
     const { source, result, skipped } = await importAnyFile(TOBY_TEXT);
 
     expect(source).toBe('toby');
-    expect(skipped).toBe(1);
+    expect(skipped).toBe(0);
     expect(result).toMatchObject({
       spacesCreated: 1,
       listsCreated: 3,
       cardsAdded: 3,
       cardsSkipped: 0,
+      notesAdded: 1,
     });
 
     const spaces = await listSpaces();

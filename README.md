@@ -1,8 +1,8 @@
 # Tabbitat
 
 **El hábitat de tus pestañas.** Guarda pestañas en colecciones, organiza por
-espacios y etiquetas, guarda y restaura sesiones completas, y ten lo mismo en
-todos tus navegadores con **tu propio servidor**.
+espacios y etiquetas, escribe **notas** con formato, guarda y restaura sesiones
+completas, y ten lo mismo en todos tus navegadores con **tu propio servidor**.
 
 - Sin límite de pestañas y sin telemetría.
 - Sin CDNs ni llamadas a terceros: la extensión funciona con el servidor apagado
@@ -51,7 +51,7 @@ curl http://localhost:8787/health
 Debería responder algo como:
 
 ```json
-{"ok":true,"service":"tabbitat-sync","version":"1.0.2"}
+{"ok":true,"service":"tabbitat-sync","version":"1.1.0"}
 ```
 
 Luego compila la extensión y cárgala en el navegador:
@@ -314,6 +314,7 @@ escribir en él. Las **etiquetas siguen siendo privadas** de cada persona.
 | Ocultar el panel de pestañas | Icono en la cabecera del panel |
 | Mover esas dos pestañas | Arrástralas por el borde: se quedan donde las dejas |
 | Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown**, **URL** y etiquetas (si cambias la URL, se limpia el favicon viejo) |
+| Crear una nota | **⋯ de la colección → Nueva nota**: se escribe en una ventana encima del tablero, con **título**, barra de formato (negrita, títulos, listas, citas, código) y vista previa. Nada de abrir pestañas |
 | Etiquetas | De la mesa: las mismas en todos los espacios. Se escriben y filtran al momento; si no existe, se crea |
 | Sesiones | Guarda una ventana entera y restáurala cuando quieras |
 | Respaldo | Ajustes → Datos → **Exportar** (JSON abierto) |

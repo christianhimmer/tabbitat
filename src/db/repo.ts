@@ -4,7 +4,17 @@
  */
 
 import { db } from './db';
-import { cardTitle, type Card, type Label, type ListKind, type Space, type TabList, type Workspace } from './types';
+import {
+  cardTitle,
+  noteTitle,
+  type Card,
+  type Label,
+  type ListKind,
+  type Note,
+  type Space,
+  type TabList,
+  type Workspace,
+} from './types';
 import { newId } from '@/lib/ids';
 import { nameKey, uniqueName } from '@/lib/names';
 import { urlKey } from '@/lib/url';
@@ -152,31 +162,39 @@ export async function deleteWorkspace(id: string): Promise<boolean> {
   if (all.length <= 1) return false;
 
   const now = touch();
-  await db.transaction('rw', db.workspaces, db.spaces, db.lists, db.cards, db.labels, async () => {
-    const spaces = (await db.spaces.where('workspaceId').equals(id).toArray()).filter(
-      (space) => space.deletedAt === null,
-    );
+  await db.transaction(
+    'rw',
+    [db.workspaces, db.spaces, db.lists, db.cards, db.notes, db.labels],
+    async () => {
+      const spaces = (await db.spaces.where('workspaceId').equals(id).toArray()).filter(
+        (space) => space.deletedAt === null,
+      );
 
-    for (const space of spaces) {
-      const cards = await db.cards.where('spaceId').equals(space.id).toArray();
-      for (const card of cards) {
-        if (card.deletedAt === null) await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+      for (const space of spaces) {
+        const cards = await db.cards.where('spaceId').equals(space.id).toArray();
+        for (const card of cards) {
+          if (card.deletedAt === null) await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+        }
+        const notes = await db.notes.where('spaceId').equals(space.id).toArray();
+        for (const note of notes) {
+          if (note.deletedAt === null) await db.notes.update(note.id, { deletedAt: now.updatedAt, ...touch() });
+        }
+        const lists = await db.lists.where('spaceId').equals(space.id).toArray();
+        for (const list of lists) {
+          if (list.deletedAt === null) await db.lists.update(list.id, { deletedAt: now.updatedAt, ...touch() });
+        }
+        await db.spaces.update(space.id, { deletedAt: now.updatedAt, ...touch() });
       }
-      const lists = await db.lists.where('spaceId').equals(space.id).toArray();
-      for (const list of lists) {
-        if (list.deletedAt === null) await db.lists.update(list.id, { deletedAt: now.updatedAt, ...touch() });
+
+      // Las etiquetas son de la mesa: se borran una vez, no por espacio.
+      const labels = await db.labels.where('workspaceId').equals(id).toArray();
+      for (const label of labels) {
+        if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
       }
-      await db.spaces.update(space.id, { deletedAt: now.updatedAt, ...touch() });
-    }
 
-    // Las etiquetas son de la mesa: se borran una vez, no por espacio.
-    const labels = await db.labels.where('workspaceId').equals(id).toArray();
-    for (const label of labels) {
-      if (label.deletedAt === null) await db.labels.update(label.id, { deletedAt: now.updatedAt, ...touch() });
-    }
-
-    await db.workspaces.update(id, { deletedAt: now.updatedAt, ...now });
-  });
+      await db.workspaces.update(id, { deletedAt: now.updatedAt, ...now });
+    },
+  );
 
   return true;
 }
@@ -275,12 +293,19 @@ export async function renameList(id: string, name: string): Promise<void> {
 }
 
 /** Borra la colección y sus tarjetas (tombstones en cascada). */
-export async function deleteList(id: string): Promise<void> {  const now = touch();
-  await db.transaction('rw', db.lists, db.cards, async () => {
+export async function deleteList(id: string): Promise<void> {
+  const now = touch();
+  await db.transaction('rw', db.lists, db.cards, db.notes, async () => {
     const cards = await db.cards.where('listId').equals(id).toArray();
     for (const card of cards) {
       if (card.deletedAt === null) {
         await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+      }
+    }
+    const notes = await db.notes.where('listId').equals(id).toArray();
+    for (const note of notes) {
+      if (note.deletedAt === null) {
+        await db.notes.update(note.id, { deletedAt: now.updatedAt, ...touch() });
       }
     }
     await db.lists.update(id, { deletedAt: now.updatedAt, ...now });
@@ -340,7 +365,7 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
 
   const siblings = alive(await db.lists.where('spaceId').equals(spaceId).toArray());
 
-  await db.transaction('rw', db.lists, db.cards, async () => {
+  await db.transaction('rw', db.lists, db.cards, db.notes, async () => {
     await db.lists.update(listId, {
       spaceId,
       position: maxPosition(siblings) + POSITION_STEP,
@@ -350,6 +375,11 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
     const cards = await db.cards.where('listId').equals(listId).toArray();
     for (const card of cards) {
       if (card.deletedAt === null) await db.cards.update(card.id, { spaceId, ...touch() });
+    }
+
+    const notes = await db.notes.where('listId').equals(listId).toArray();
+    for (const note of notes) {
+      if (note.deletedAt === null) await db.notes.update(note.id, { spaceId, ...touch() });
     }
   });
 }
@@ -361,7 +391,7 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
  */export async function mergeLists(sourceId: string, targetId: string): Promise<number> {
   if (sourceId === targetId) return 0;
 
-  return db.transaction('rw', db.lists, db.cards, async () => {
+  return db.transaction('rw', db.lists, db.cards, db.notes, async () => {
     const source = await db.lists.get(sourceId);
     const target = await db.lists.get(targetId);
     if (!source || !target || source.spaceId !== target.spaceId) return 0;
@@ -391,6 +421,19 @@ export async function moveListToSpace(listId: string, spaceId: string): Promise<
       position += POSITION_STEP;
       await db.cards.update(card.id, { listId: targetId, position, ...now });
       moved += 1;
+    }
+
+    // Las notas viajan con la colección: no hay duplicado posible que saltar.
+    const targetNotes = (await db.notes.where('listId').equals(targetId).toArray()).filter(
+      (note) => note.deletedAt === null,
+    );
+    let notePosition = maxPosition(targetNotes);
+    const sourceNotes = (await db.notes.where('listId').equals(sourceId).toArray()).filter(
+      (note) => note.deletedAt === null,
+    );
+    for (const note of sourceNotes) {
+      notePosition += POSITION_STEP;
+      await db.notes.update(note.id, { listId: targetId, position: notePosition, ...touch() });
     }
 
     const gone = touch();
@@ -549,10 +592,15 @@ export async function deleteSpace(id: string): Promise<boolean> {
   if (spaces.length <= 1) return false;
 
   const now = touch();
-  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
+  await db.transaction('rw', db.spaces, db.lists, db.cards, db.notes, db.labels, async () => {
     const cards = await db.cards.where('spaceId').equals(id).toArray();
     for (const card of cards) {
       if (card.deletedAt === null) await db.cards.update(card.id, { deletedAt: now.updatedAt, ...touch() });
+    }
+
+    const notes = await db.notes.where('spaceId').equals(id).toArray();
+    for (const note of notes) {
+      if (note.deletedAt === null) await db.notes.update(note.id, { deletedAt: now.updatedAt, ...touch() });
     }
 
     const lists = await db.lists.where('spaceId').equals(id).toArray();
@@ -775,6 +823,92 @@ export async function searchCards(spaceId: string, query: string): Promise<Card[
     .filter((c) => c.deletedAt === null)
     .filter((c) => {
       const haystack = `${c.customTitle ?? ''} ${c.title} ${c.url} ${c.note ?? ''}`.toLowerCase();
+      return q.split(/\s+/).every((token) => haystack.includes(token));
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 200);
+}
+
+// ---------------------------------------------------------------------------
+// Notas
+// ---------------------------------------------------------------------------
+
+export interface NoteInput {
+  title?: string;
+  body?: string;
+}
+
+/** Crea una nota al final de la colección. */
+export async function createNote(listId: string, input: NoteInput = {}): Promise<Note | null> {
+  const list = await db.lists.get(listId);
+  if (!list) return null;
+
+  const siblings = alive(await db.notes.where('listId').equals(listId).toArray());
+  const note: Note = {
+    ...base(),
+    spaceId: list.spaceId,
+    listId,
+    title: input.title?.trim() || '',
+    body: input.body ?? '',
+    position: maxPosition(siblings) + POSITION_STEP,
+  };
+
+  await db.notes.add(note);
+  return note;
+}
+
+export async function listNotes(listId: string): Promise<Note[]> {
+  const rows = await db.notes.where('listId').equals(listId).toArray();
+  return alive(rows);
+}
+
+export async function updateNote(
+  id: string,
+  changes: Partial<Pick<Note, 'title' | 'body'>>,
+): Promise<void> {
+  await db.notes.update(id, { ...changes, ...touch() });
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  const now = touch();
+  await db.notes.update(id, { deletedAt: now.updatedAt, ...now });
+}
+
+/** Notas vivas de un espacio, agrupadas por colección y en orden. */
+export async function notesByList(spaceId: string): Promise<Record<string, Note[]>> {
+  const rows = await db.notes.where('spaceId').equals(spaceId).toArray();
+  const grouped: Record<string, Note[]> = {};
+
+  for (const note of rows) {
+    if (note.deletedAt !== null) continue;
+    (grouped[note.listId] ??= []).push(note);
+  }
+
+  for (const list of Object.values(grouped)) list.sort((a, b) => a.position - b.position);
+  return grouped;
+}
+
+/** Cantidad de notas vivas por colección, para los contadores. */
+export async function countNotesByList(spaceId: string): Promise<Record<string, number>> {
+  const rows = await db.notes.where('spaceId').equals(spaceId).toArray();
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    if (row.deletedAt !== null) continue;
+    counts[row.listId] = (counts[row.listId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Busca en el título y el cuerpo de las notas. */
+export async function searchNotes(spaceId: string, query: string): Promise<Note[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const rows = await db.notes.where('spaceId').equals(spaceId).toArray();
+
+  return rows
+    .filter((note) => note.deletedAt === null)
+    .filter((note) => {
+      const haystack = `${noteTitle(note)} ${note.body}`.toLowerCase();
       return q.split(/\s+/).every((token) => haystack.includes(token));
     })
     .sort((a, b) => b.updatedAt - a.updatedAt)

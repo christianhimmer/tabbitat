@@ -10,13 +10,13 @@
 
 import { db } from './db';
 import { base, ensureDefaultWorkspace, POSITION_STEP, touch } from './repo';
-import type { Card, Label, ListKind, Space, SpaceKind, TabList } from './types';
+import type { Card, Label, ListKind, Note, Space, SpaceKind, TabList } from './types';
 import { isRecord, numberOr, parseJson, stringList, stringOr, stringOrNull } from '@/lib/json';
 import { nameKey, uniqueName } from '@/lib/names';
 import { isSavableUrl, urlKey } from '@/lib/url';
 
 export const EXPORT_FORMAT = 'tabbitat.export';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
 
 export interface ExportLabel {
   name: string;
@@ -34,6 +34,13 @@ export interface ExportCard {
   position: number;
 }
 
+export interface ExportNote {
+  title: string;
+  /** Cuerpo en Markdown. */
+  body: string;
+  position: number;
+}
+
 export interface ExportList {
   name: string;
   kind: ListKind;
@@ -41,6 +48,7 @@ export interface ExportList {
   color: string | null;
   position: number;
   cards: ExportCard[];
+  notes?: ExportNote[];
 }
 
 export interface ExportSpace {
@@ -64,6 +72,8 @@ export interface ImportResult {
   listsMerged: number;
   cardsAdded: number;
   cardsSkipped: number;
+  notesAdded: number;
+  notesSkipped: number;
   labelsCreated: number;
 }
 
@@ -74,6 +84,8 @@ function emptyResult(): ImportResult {
     listsMerged: 0,
     cardsAdded: 0,
     cardsSkipped: 0,
+    notesAdded: 0,
+    notesSkipped: 0,
     labelsCreated: 0,
   };
 }
@@ -96,10 +108,11 @@ function maxPosition(rows: ReadonlyArray<{ position: number }>): number {
 
 /** Arma el objeto de respaldo con todo lo vivo de la base. */
 export async function buildExport(): Promise<ExportFile> {
-  const [spaces, lists, cards, labels] = await Promise.all([
+  const [spaces, lists, cards, notes, labels] = await Promise.all([
     db.spaces.toArray(),
     db.lists.toArray(),
     db.cards.toArray(),
+    db.notes.toArray(),
     db.labels.toArray(),
   ]);
 
@@ -147,6 +160,11 @@ export async function buildExport(): Promise<ExportFile> {
             .map((id) => labelName.get(id))
             .filter((name): name is string => typeof name === 'string'),
           position: c.position,
+        })),
+        notes: byPosition(notes.filter((n) => n.listId === list.id && isAlive(n))).map((n) => ({
+          title: n.title,
+          body: n.body,
+          position: n.position,
         })),
       })),
     })),
@@ -210,6 +228,19 @@ export function parseExport(text: string): ExportFile {
         });
       }
 
+      const notes: ExportNote[] = [];
+      for (const rawNote of Array.isArray(rawList.notes) ? rawList.notes : []) {
+        if (!isRecord(rawNote)) continue;
+        const title = stringOr(rawNote.title, '').trim();
+        const body = stringOr(rawNote.body, '');
+        if (!title && !body.trim()) continue;
+        notes.push({
+          title,
+          body,
+          position: numberOr(rawNote.position, (notes.length + 1) * POSITION_STEP),
+        });
+      }
+
       lists.push({
         name: stringOr(rawList.name, 'Sin título'),
         kind: rawList.kind === 'session' ? 'session' : 'collection',
@@ -217,6 +248,7 @@ export function parseExport(text: string): ExportFile {
         color: stringOrNull(rawList.color),
         position: numberOr(rawList.position, (lists.length + 1) * POSITION_STEP),
         cards,
+        notes,
       });
     }
 
@@ -360,13 +392,48 @@ async function mergeSpace(spaceId: string, source: ExportSpace, result: ImportRe
 
     if (rows.length > 0) await db.cards.bulkAdd(rows);
     result.cardsAdded += rows.length;
+
+    // Notas: se saltan las que ya estén con el mismo título y cuerpo, para que
+    // un respaldo importado dos veces no las duplique.
+    const existingNotes = (await db.notes.where('listId').equals(listId).toArray()).filter(isAlive);
+    const seenNotes = new Set(existingNotes.map((note) => noteKey(note.title, note.body)));
+    let notePosition = maxPosition(existingNotes);
+
+    const noteRows: Note[] = [];
+    for (const importNote of importList.notes ?? []) {
+      const key = noteKey(importNote.title, importNote.body);
+      if (seenNotes.has(key)) {
+        result.notesSkipped += 1;
+        continue;
+      }
+      seenNotes.add(key);
+
+      notePosition += POSITION_STEP;
+      noteRows.push({
+        ...base(),
+        spaceId,
+        listId,
+        title: importNote.title.trim(),
+        body: importNote.body,
+        position: notePosition,
+      });
+    }
+
+    if (noteRows.length > 0) await db.notes.bulkAdd(noteRows);
+    result.notesAdded += noteRows.length;
   }
+}
+
+/** Clave para no duplicar notas al importar dos veces el mismo respaldo. */
+function noteKey(title: string, body: string): string {
+  return `${title.trim().toLowerCase()}\u0000${body.trim()}`;
 }
 
 async function isEmptySpace(spaceId: string): Promise<boolean> {
   const lists = await db.lists.where('spaceId').equals(spaceId).count();
   const cards = await db.cards.where('spaceId').equals(spaceId).count();
-  return lists === 0 && cards === 0;
+  const notes = await db.notes.where('spaceId').equals(spaceId).count();
+  return lists === 0 && cards === 0 && notes === 0;
 }
 
 /**
@@ -424,7 +491,7 @@ export async function importExport(spaceId: string, file: ExportFile): Promise<I
   const space = await db.spaces.get(spaceId);
   if (!space) throw new Error('El espacio de destino no existe.');
 
-  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
+  await db.transaction('rw', db.spaces, db.lists, db.cards, db.notes, db.labels, async () => {
     for (const source of file.spaces) await mergeSpace(spaceId, source, result);
   });
 
@@ -449,7 +516,7 @@ export async function importFile(file: ExportFile, options: ImportFileOptions = 
   const result = emptyResult();
   const workspaceId = options.workspaceId ?? (await ensureDefaultWorkspace()).id;
 
-  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
+  await db.transaction('rw', db.spaces, db.lists, db.cards, db.notes, db.labels, async () => {
     for (const source of file.spaces) {
       const target = await resolveSpace(source, result, options.adoptEmptySpace === true, workspaceId);
       await mergeSpace(target.id, source, result);

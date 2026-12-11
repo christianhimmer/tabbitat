@@ -38,10 +38,12 @@ describe.skipIf(realFile === null)('export real de Toby', () => {
 
     const parsed = parseTobyExport(text);
     const converted = tobyToExportFile(parsed);
-    const kept = converted.spaces.flatMap((s) => s.lists.flatMap((l) => l.cards)).length;
+    const lists = converted.spaces.flatMap((s) => s.lists);
+    const kept = lists.flatMap((l) => l.cards).length;
+    const notes = lists.flatMap((l) => l.notes ?? []).length;
 
     expect(parsed.groups.length).toBeGreaterThan(0);
-    expect(kept + parsed.skipped).toBe(rawCards);
+    expect(kept + notes + parsed.skipped).toBe(rawCards);
     for (const card of converted.spaces.flatMap((s) => s.lists.flatMap((l) => l.cards))) {
       expect(card.url).toMatch(/^https?:\/\//);
     }

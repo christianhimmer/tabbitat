@@ -12,13 +12,14 @@
  */
 
 import { db } from '@/db/db';
-import type { Card, Label, Space, TabList, Workspace } from '@/db/types';
+import type { Card, Label, Note, Space, TabList, Workspace } from '@/db/types';
 import { server, type ServerChange, type PushResult, type ServerProfile } from './client';
 import {
   cardToServer,
   changeToLocal,
   labelToServer,
   listToServer,
+  noteToServer,
   spaceToServer,
   workspaceToServer,
 } from './map';
@@ -61,6 +62,7 @@ export async function collectLocal(connectionId: string): Promise<{
 
   const lists = (await db.lists.toArray()).filter((row) => spaceIds.has(row.spaceId));
   const cards = (await db.cards.toArray()).filter((row) => spaceIds.has(row.spaceId));
+  const notes = (await db.notes.toArray()).filter((row) => spaceIds.has(row.spaceId));
   // Las etiquetas son de la mesa, no del espacio (ADR-060).
   const labels = (await db.labels.toArray()).filter((row) => workspaceIds.has(row.workspaceId));
 
@@ -85,6 +87,7 @@ export async function collectLocal(connectionId: string): Promise<{
   add('spaces', spaces, spaceToServer, 'space');
   add('lists', lists, listToServer, 'list');
   add('cards', cards, cardToServer, 'card');
+  add('notes', notes, noteToServer, 'note');
   add('labels', labels, labelToServer, 'label');
 
   return { changes, pushed };
@@ -101,11 +104,7 @@ export async function collectLocal(connectionId: string): Promise<{
 export async function markPushed(pushed: PushedRow[], accepted?: Set<string>): Promise<void> {
   await db.transaction(
     'rw',
-    db.workspaces,
-    db.spaces,
-    db.lists,
-    db.cards,
-    db.labels,
+    [db.workspaces, db.spaces, db.lists, db.cards, db.notes, db.labels],
     async () => {
       for (const item of pushed) {
         if (accepted && !accepted.has(`${item.entity}:${item.id}`)) continue;
@@ -132,11 +131,7 @@ export async function applyRemote(
 
   await db.transaction(
     'rw',
-    db.workspaces,
-    db.spaces,
-    db.lists,
-    db.cards,
-    db.labels,
+    [db.workspaces, db.spaces, db.lists, db.cards, db.notes, db.labels],
     async () => {
       for (const change of changes) {
         const local = changeToLocal(change, connectionId);
@@ -257,9 +252,11 @@ export async function reconcileWorkspaces(connection: Connection): Promise<numbe
 
       const lists = (await db.lists.toArray()).filter((row) => row.spaceId === space.id);
       const cards = (await db.cards.toArray()).filter((row) => row.spaceId === space.id);
+      const notes = (await db.notes.toArray()).filter((row) => row.spaceId === space.id);
 
       for (const row of lists) await db.lists.update(row.id, { dirty: true });
       for (const row of cards) await db.cards.update(row.id, { dirty: true });
+      for (const row of notes) await db.notes.update(row.id, { dirty: true });
     }
 
     // Las etiquetas se marcan una vez por mesa, no por espacio.
@@ -323,9 +320,10 @@ export async function syncConnection(connection: Connection): Promise<SyncOutcom
  * Sin esto seguiría viendo lo que vio antes de quitarle el acceso.
  */
 async function purgeSpaces(spaceIds: string[]): Promise<void> {
-  await db.transaction('rw', db.spaces, db.lists, db.cards, db.labels, async () => {
+  await db.transaction('rw', [db.spaces, db.lists, db.cards, db.notes, db.labels], async () => {
     for (const spaceId of spaceIds) {
       await db.cards.where('spaceId').equals(spaceId).delete();
+      await db.notes.where('spaceId').equals(spaceId).delete();
       await db.lists.where('spaceId').equals(spaceId).delete();
       // Las etiquetas no: son de la mesa y siguen sirviendo en otros espacios.
       await db.spaces.delete(spaceId);
