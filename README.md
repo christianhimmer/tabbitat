@@ -51,7 +51,7 @@ curl http://localhost:8787/health
 Debería responder algo como:
 
 ```json
-{"ok":true,"service":"tabbitat-sync","version":"1.0.1"}
+{"ok":true,"service":"tabbitat-sync","version":"1.0.2"}
 ```
 
 Luego compila la extensión y cárgala en el navegador:
@@ -313,7 +313,7 @@ escribir en él. Las **etiquetas siguen siendo privadas** de cada persona.
 | Ocultar la lista de espacios | Icono junto a **Tabbitat** (vuelve con la pestaña del borde izquierdo) |
 | Ocultar el panel de pestañas | Icono en la cabecera del panel |
 | Mover esas dos pestañas | Arrástralas por el borde: se quedan donde las dejas |
-| Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown** y etiquetas |
+| Editar una pestaña | Lápiz en la tarjeta: título, **descripción con Markdown**, **URL** y etiquetas (si cambias la URL, se limpia el favicon viejo) |
 | Etiquetas | De la mesa: las mismas en todos los espacios. Se escriben y filtran al momento; si no existe, se crea |
 | Sesiones | Guarda una ventana entera y restáurala cuando quieras |
 | Respaldo | Ajustes → Datos → **Exportar** (JSON abierto) |

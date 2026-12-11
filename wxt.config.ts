@@ -19,7 +19,7 @@ export default defineConfig({
       name: 'Tabbitat',
       description:
         'El hábitat de tus pestañas. Guárdalas, organízalas por colecciones y etiquetas y sincronízalas entre navegadores con tu propio servidor. Sin telemetría.',
-      version: '1.0.1',
+      version: '1.0.2',
 
       // `tabGroups` es obligatorio en Chrome: el panel derecho muestra los
       // grupos con su color y el botón "Agrupar todos" los crea. Firefox

@@ -1989,7 +1989,13 @@ export default function App() {
           onClose={() => setEditing(null)}
           onSave={(changes) => {
             void (async () => {
-              await updateCard(editing.id, { customTitle: changes.customTitle, note: changes.note });
+              const urlChanged = changes.url !== editing.url;
+              await updateCard(editing.id, {
+                customTitle: changes.customTitle,
+                note: changes.note,
+                // Al cambiar el destino, el favicon viejo ya no corresponde.
+                ...(urlChanged ? { url: changes.url, favIconUrl: null } : {}),
+              });
               if (workspaceId) {
                 await setCardLabelsByNames(workspaceId, editing.id, changes.tags, meId);
               }

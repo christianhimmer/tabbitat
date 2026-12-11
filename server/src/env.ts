@@ -24,4 +24,4 @@ export const env = {
   pullLimit: Number(process.env.PULL_LIMIT ?? 500),
 };
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';

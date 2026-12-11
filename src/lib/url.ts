@@ -11,6 +11,17 @@ export function hostOf(url: string): string {
   }
 }
 
+/**
+ * Normaliza una URL escrita a mano: sin espacios sobrantes y con `https://`
+ * delante si no trae protocolo. Devuelve cadena vacía si no queda nada.
+ */
+export function normalizeUrl(raw: string): string {
+  const text = raw.trim();
+  if (!text) return '';
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text;
+  return `https://${text}`;
+}
+
 /** Solo http(s) y chrome:// no se guardan como tarjeta. */
 export function isSavableUrl(url: string | undefined): url is string {
   if (!url) return false;

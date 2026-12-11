@@ -675,7 +675,7 @@ export async function deleteCard(id: string): Promise<void> {
 
 export async function updateCard(
   id: string,
-  changes: Partial<Pick<Card, 'customTitle' | 'note' | 'labelIds'>>,
+  changes: Partial<Pick<Card, 'url' | 'favIconUrl' | 'customTitle' | 'note' | 'labelIds'>>,
 ): Promise<void> {
   await db.cards.update(id, { ...changes, ...touch() });
 }

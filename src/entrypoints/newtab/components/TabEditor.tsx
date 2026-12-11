@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardTitle, type Card, type Label } from '@/db/types';
-import { hostOf } from '@/lib/url';
+import { hostOf, normalizeUrl } from '@/lib/url';
 import { renderMarkdown } from '@/lib/markdown';
 import { labelColor } from '@/lib/tabColors';
 import { Favicon } from './Favicon';
@@ -9,11 +9,16 @@ interface Props {
   card: Card;
   labels: Label[];
   onClose: () => void;
-  onSave: (changes: { customTitle: string | null; note: string | null; tags: string[] }) => void;
+  onSave: (changes: {
+    url: string;
+    customTitle: string | null;
+    note: string | null;
+    tags: string[];
+  }) => void;
 }
 
 /**
- * Editor de una pestaña guardada: título, nota (Markdown) y etiquetas.
+ * Editor de una pestaña guardada: título, nota (Markdown), URL y etiquetas.
  *
  * Las etiquetas se eligen de un desplegable que filtra al escribir; si el texto
  * no existe, se ofrece crearlo. También se pueden escribir separadas por coma.
@@ -21,6 +26,7 @@ interface Props {
 export function TabEditor({ card, labels, onClose, onSave }: Props) {
   const [title, setTitle] = useState(card.customTitle ?? card.title);
   const [note, setNote] = useState(card.note ?? '');
+  const [url, setUrl] = useState(card.url);
   const [tags, setTags] = useState<string[]>(() =>
     card.labelIds
       .map((id) => labels.find((label) => label.id === id)?.name)
@@ -53,8 +59,10 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
     const finalTags = pending ? mergeTags(tags, [pending]) : tags;
     const cleanTitle = title.trim();
     const cleanNote = note.trim();
+    const cleanUrl = normalizeUrl(url) || card.url;
 
     onSave({
+      url: cleanUrl,
       customTitle: cleanTitle && cleanTitle !== card.title ? cleanTitle : null,
       note: cleanNote || null,
       tags: finalTags,
@@ -115,10 +123,14 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
     >
       <div className="modal" role="dialog" aria-modal="true" aria-label="Editar pestaña">
         <header className="modal-head">
-          <Favicon url={card.url} favIconUrl={card.favIconUrl} size={22} />
+          <Favicon
+            url={url}
+            favIconUrl={url === card.url ? card.favIconUrl : null}
+            size={22}
+          />
           <div className="modal-heading">
             <h2>Editar pestaña</h2>
-            <span>{hostOf(card.url) || card.url}</span>
+            <span>{hostOf(normalizeUrl(url)) || normalizeUrl(url)}</span>
           </div>
           <button type="button" className="ghost-icon" title="Cerrar" onClick={onClose}>
             ✕
@@ -162,6 +174,18 @@ export function TabEditor({ card, labels, onClose, onSave }: Props) {
               </button>
             </div>
           </div>
+
+          <label className="field">
+            <span>URL</span>
+            <input
+              type="url"
+              value={url}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={card.url}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          </label>
 
           <div className="field">
             <span>Etiquetas</span>
