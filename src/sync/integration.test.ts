@@ -7,7 +7,10 @@
  *   TABBITAT_TEST_SERVER=http://127.0.0.1:8796 \
  *   TABBITAT_TEST_EMAIL=admin@test.com \
  *   TABBITAT_TEST_PASSWORD=clave12345 \
- *   npx vitest run src/sync/integration.test.ts
+ *   npx vitest run src/sync/integration.test.ts --testTimeout=30000
+ *
+ * Usar un servidor **recién creado**: las pruebas van acumulando datos y
+ * asumen una base limpia.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -15,10 +18,12 @@ import { db } from '@/db/db';
 import {
   addCards,
   createList,
+  createNote,
   createSpace,
   createWorkspaceFromServer,
   listCards,
   listLists,
+  listNotes,
   listSpaces,
   listWorkspaces,
   updateWorkspace,
@@ -91,6 +96,53 @@ describe.skipIf(!BASE)('cliente contra un servidor real', () => {
 
     const cards = await listCards(localList!.id);
     expect(cards.map((card) => card.url)).toContain('https://ejemplo.com/integracion');
+  });
+
+  it('sube y baja las notas de una colección', async () => {
+    const info = await server.info(BASE!);
+    const auth = await server.login(BASE!, EMAIL, PASSWORD);
+
+    const connection: Connection = {
+      id: 'test-conn',
+      serverUrl: BASE!,
+      serverName: info.name,
+      token: auth.token,
+      userId: auth.user.id,
+      email: auth.user.email,
+      isAdmin: true,
+      cursor: 0,
+      lastSyncAt: null,
+      createdAt: Date.now(),
+    };
+
+    const first = await syncConnection(connection);
+    const workspace = (await db.workspaces.toArray()).find(
+      (row) => row.connectionId === 'test-conn',
+    );
+    expect(workspace).toBeTruthy();
+
+    const space = await createSpace('Espacio con notas', workspace!.id);
+    const list = await createList(space.id, 'Notas de prueba');
+    await createNote(list.id, { title: 'Receta', body: '## Ingredientes\n- harina\n- agua' });
+
+    const pushed = await syncConnection({ ...connection, cursor: first.cursor });
+    expect(pushed.rejected).toBe(0);
+
+    // Base nueva desde cero: la nota tiene que volver con su cuerpo.
+    await db.delete();
+    await db.open();
+    await syncConnection({ ...connection, cursor: 0 });
+
+    const localSpace = (await listSpaces()).find((row) => row.name === 'Espacio con notas');
+    expect(localSpace).toBeTruthy();
+    const localList = (await listLists(localSpace!.id)).find(
+      (row) => row.name === 'Notas de prueba',
+    );
+    expect(localList).toBeTruthy();
+
+    const notes = await listNotes(localList!.id);
+    expect(notes.map((note) => note.title)).toEqual(['Receta']);
+    expect(notes[0]?.body).toContain('harina');
   });
 
   it('sube muchos cambios por lotes sin cortarse', async () => {
