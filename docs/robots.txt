@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://christianhimmer.github.io/tabbitat/sitemap.xml
