@@ -36,6 +36,7 @@
 
       <nav class="menu" aria-label="Principal">
         <a href="#como-funciona">Cómo funciona</a>
+        <a href="#cloudflare">Cloudflare</a>
         <a href="#privacidad">Privacidad</a>
         <a href="#descargar">Descargar</a>
         <a class="menu-externo" href="https://github.com/christianhimmer/tabbitat" target="_blank" rel="noopener">
@@ -177,7 +178,15 @@
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
             </span>
             <h3>Búsqueda</h3>
-            <p>Pulsa <kbd>/</kbd> y escribe. Cada resultado dice en qué colección vive y te lleva directo.</p>
+            <p>Pulsa <kbd>/</kbd> y escribe. Busca en <strong>todos los espacios</strong> de la mesa y cada resultado dice en qué espacio y colección vive.</p>
+          </article>
+
+          <article class="tarjeta animar">
+            <span class="tarjeta-icono" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg>
+            </span>
+            <h3>Duplicados</h3>
+            <p>Encuentra pestañas repetidas en todos los espacios por URL normalizada y borra las copias que sobren, con confirmación.</p>
           </article>
 
           <article class="tarjeta animar">
@@ -198,9 +207,9 @@
           <p class="sobre">Cómo funciona</p>
           <h2>Tu servidor, tu extensión,<br>tus pestañas.</h2>
           <p class="entrada">
-            Dos piezas y ni una dependencia externa. El servidor es un
-            contenedor Docker con un único archivo SQLite; la extensión es la
-            que usas a diario.
+            Dos piezas y ni una dependencia externa. El servidor puede ser un
+            contenedor Docker con SQLite en tu equipo, o un Worker de Cloudflare
+            con D1 sin servidor propio; la extensión es la que usas a diario.
           </p>
         </header>
 
@@ -208,7 +217,7 @@
           <li class="paso animar">
             <span class="paso-numero">01</span>
             <h3>Levanta el servidor</h3>
-            <p>Docker y un archivo <code>.env</code>. Ocupa 100 MB y escucha solo en tu red.</p>
+            <p>Docker y un <code>.env</code> en tu equipo, o Cloudflare Workers + D1 sin mantener nada encendido.</p>
           </li>
           <li class="paso animar">
             <span class="paso-numero">02</span>
@@ -218,7 +227,7 @@
           <li class="paso animar">
             <span class="paso-numero">03</span>
             <h3>Conecta y listo</h3>
-            <p>Dirección, correo y contraseña. Aparece todo y se sincroniza al instante.</p>
+            <p>Dirección, correo y contraseña. Aparece todo y se sincroniza solo.</p>
           </li>
         </ol>
 
@@ -261,20 +270,88 @@ npm run build:firefox  <span class="comentario"># Firefox</span></code></pre>
               <svg viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="7" rx="2"/><rect x="3" y="13.5" width="18" height="7" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
             </span>
             <strong>Tu servidor</strong>
-            <span>SQLite · la verdad</span>
+            <span>Docker + SQLite o Cloudflare + D1</span>
           </div>
           <span class="flecha" aria-hidden="true">
             <svg viewBox="0 0 48 12"><path d="M0 6h44"/><path d="m40 1 5 5-5 5"/></svg>
-            <em>aviso SSE</em>
+            <em>aviso o latido</em>
           </span>
           <div class="nodo">
             <span class="nodo-icono" aria-hidden="true">
               <svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="14" rx="2.5"/><path d="M2.5 9h19"/><path d="M5.6 6.9h.01M8.4 6.9h.01"/></svg>
             </span>
             <strong>Otro navegador</strong>
-            <span>se actualiza al momento</span>
+            <span>se actualiza solo</span>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ── Cloudflare ────────────────────────────────────────── -->
+    <section class="seccion" id="cloudflare">
+      <div class="contenedor">
+        <header class="cabecera animar">
+          <p class="sobre">Sin servidor propio</p>
+          <h2>También corre en Cloudflare,<br>sin equipo encendido.</h2>
+          <p class="entrada">
+            El mismo servidor está incluido como Worker de Cloudflare con D1,
+            una base SQLite gestionada. No necesitas abrir puertos ni dejar un
+            PC prendido: el plan gratuito alcanza para uso personal.
+          </p>
+        </header>
+
+        <ol class="pasos">
+          <li class="paso animar">
+            <span class="paso-numero">01</span>
+            <h3>Crea la base D1</h3>
+            <p>Entra con <code>wrangler login</code>, ejecuta <code>wrangler d1 create tabbitat-sync</code> y copia su <code>database_id</code> a <code>worker/wrangler.toml</code>.</p>
+          </li>
+          <li class="paso animar">
+            <span class="paso-numero">02</span>
+            <h3>Ajusta y publica</h3>
+            <p>Define tu dominio en <code>routes</code> o usa <code>workers.dev</code>. Aplica las migraciones, crea los secretos del admin y ejecuta el despliegue.</p>
+          </li>
+          <li class="paso animar">
+            <span class="paso-numero">03</span>
+            <h3>Conecta la extensión</h3>
+            <p>Usa la URL de tu Worker con el correo y la contraseña de la cuenta administradora. Tus datos viven en D1 y la extensión mantiene su caché local.</p>
+          </li>
+        </ol>
+
+        <div class="consola animar">
+          <div class="consola-cabecera">
+            <span class="consola-puntos" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>Despliegue en Cloudflare</span>
+            <button class="copiar" type="button" data-copiar="#comandos-cloudflare">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5v-2a2.5 2.5 0 0 0-2.5-2.5H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></svg>
+              <span>Copiar</span>
+            </button>
+          </div>
+          <pre id="comandos-cloudflare"><code><span class="comentario"># 1. Instala Wrangler y crea la base D1</span>
+cd worker
+npm install
+npx wrangler login
+npx wrangler d1 create tabbitat-sync   <span class="comentario"># copia database_id a wrangler.toml</span>
+
+<span class="comentario"># 2. Edita wrangler.toml (nombre, PUBLIC_URL, dominio o workers_dev)</span>
+npx wrangler d1 migrations apply tabbitat-sync --remote
+npx wrangler secret put ADMIN_EMAIL
+npx wrangler secret put ADMIN_PASSWORD
+
+<span class="comentario"># 3. Publica y comprueba</span>
+npm run deploy
+curl https://TU-WORKER/health</code></pre>
+        </div>
+
+        <p class="cloudflare-nota">
+          Sin dominio propio, borra <code>routes</code> y agrega
+          <code>workers_dev = true</code> en <code>worker/wrangler.toml</code>.
+          Con dominio en Cloudflare, ponlo en <code>routes</code> con
+          <code>custom_domain = true</code>. Respaldo:
+          <code>npx wrangler d1 export tabbitat-sync --remote --output=backup.sql</code>.
+          En Cloudflare la extensión sincroniza con un latido cada 15 s.
+          Guía completa en <a href="https://github.com/christianhimmer/tabbitat/blob/main/worker/README.md" target="_blank" rel="noopener">worker/README.md</a>.
+        </p>
       </div>
     </section>
 
@@ -376,13 +453,13 @@ npm run build:firefox  <span class="comentario"># Firefox</span></code></pre>
               <svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="2"/><rect x="3.5" y="14" width="17" height="6" rx="2"/><path d="M7.5 7h.01M7.5 17h.01"/></svg>
             </span>
             <h3>Servidor</h3>
-            <p>Docker y un <code>.env</code> con dos líneas. SQLite, 100 MB y respaldos con un comando.</p>
+            <p>Docker y un <code>.env</code> con dos líneas, o Cloudflare Workers + D1 sin servidor propio. SQLite, 100 MB y respaldos con un comando.</p>
             <div class="descarga-pie">
             <a class="boton boton-suave boton-bloque" href="https://github.com/christianhimmer/tabbitat#instalar-el-servidor" target="_blank" rel="noopener">
               Ver instrucciones
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m0 0-5-5m5 5-5 5"/></svg>
             </a>
-            <p class="requisito">Un mini-PC, un NAS, una Raspberry o un VPS</p>
+            <p class="requisito">Tu equipo, un VPS o Cloudflare (sin mantener nada encendido)</p>
             </div>
           </article>
         </div>
@@ -408,11 +485,11 @@ npm run build:firefox  <span class="comentario"># Firefox</span></code></pre>
         <div class="preguntas">
           <details class="animar">
             <summary>¿Necesito pagar o crear una cuenta en algún sitio?</summary>
-            <p>No. El servidor es tuyo y gratuito: lo ejecutas donde quieras. La única "cuenta" es la que creas en tu servidor la primera vez, con el correo y la contraseña de <code>server/.env</code>.</p>
+            <p>No. El servidor es tuyo y gratuito: lo ejecutas donde quieras o lo publicas en el plan gratuito de Cloudflare Workers + D1. La única "cuenta" es la que creas en tu servidor la primera vez.</p>
           </details>
           <details class="animar">
             <summary>¿Dónde se guardan mis pestañas?</summary>
-            <p>En tu servidor, en un único archivo SQLite, y en una caché local de cada navegador. La verdad está en el servidor: puedes vaciar la caché y volver a bajar todo cuando quieras.</p>
+            <p>En tu servidor (un archivo SQLite o una base D1 en Cloudflare) y en una caché local de cada navegador. La verdad está en el servidor: puedes vaciar la caché y volver a bajar todo cuando quieras.</p>
           </details>
           <details class="animar">
             <summary>¿Funciona sin conexión?</summary>
@@ -420,7 +497,7 @@ npm run build:firefox  <span class="comentario"># Firefox</span></code></pre>
           </details>
           <details class="animar">
             <summary>¿Cuánto cuesta mantenerlo?</summary>
-            <p>Lo que cueste el equipo donde lo pongas. Un mini-PC, un NAS o una Raspberry que ya tengas, o un VPS desde unos 5 € al mes. Consume unos pocos MB con miles de pestañas.</p>
+            <p>Lo que cueste el equipo donde lo pongas (un mini-PC, un NAS o una Raspberry que ya tengas, o un VPS desde unos 5 € al mes), o nada si usas Cloudflare Workers + D1 dentro del plan gratuito. Consume unos pocos MB con miles de pestañas.</p>
           </details>
           <details class="animar">
             <summary>¿Puedo compartirlo con otra gente?</summary>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { COLOR_OPTIONS, colorLabel, labelColor } from '@/lib/tabColors';
 import type { CollectionOrder, TabsView } from '@/db/uiState';
 import type { Label } from '@/db/types';
-import { DragIcon, FilterIcon, ViewIcon } from './icons';
+import { DragIcon, DuplicatesIcon, FilterIcon, ViewIcon } from './icons';
 
 interface Props {
   order: CollectionOrder;
@@ -16,6 +16,10 @@ interface Props {
   onTagFilter: (tagId: string | null) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  /** La vista de duplicados está abierta y cuántos grupos con copias hay. */
+  duplicatesOpen: boolean;
+  duplicateCount: number;
+  onToggleDuplicates: () => void;
 }
 
 const ORDER_LABEL: Record<CollectionOrder, string> = {
@@ -53,6 +57,9 @@ export function CollectionToolbar({
   onTagFilter,
   onExpandAll,
   onCollapseAll,
+  duplicatesOpen,
+  duplicateCount,
+  onToggleDuplicates,
 }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -224,6 +231,18 @@ export function CollectionToolbar({
           </div>
         )}
       </div>
+
+      <button
+        type="button"
+        className={`board-btn${duplicatesOpen ? ' is-open' : ''}`}
+        title="Buscar pestañas duplicadas en todos los espacios de esta mesa"
+        aria-pressed={duplicatesOpen}
+        onClick={onToggleDuplicates}
+      >
+        <DuplicatesIcon />
+        <span>Duplicados</span>
+        {duplicateCount > 0 && <span className="board-badge">{duplicateCount}</span>}
+      </button>
 
       <span className="board-sep" aria-hidden="true" />
 

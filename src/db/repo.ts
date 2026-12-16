@@ -813,6 +813,68 @@ export async function sortListByTitle(listId: string): Promise<void> {
   });
 }
 
+/** Espacios vivos de una mesa (base para las vistas que cruzan espacios). */
+async function aliveSpaceIds(workspaceId: string): Promise<string[]> {
+  const rows = await db.spaces.where('workspaceId').equals(workspaceId).toArray();
+  return rows.filter((space) => space.deletedAt === null).map((space) => space.id);
+}
+
+/** Colecciones y sesiones vivas de todos los espacios de una mesa. */
+export async function listWorkspaceLists(workspaceId: string): Promise<TabList[]> {
+  const spaceIds = await aliveSpaceIds(workspaceId);
+  if (spaceIds.length === 0) return [];
+  const rows = await db.lists.where('spaceId').anyOf(spaceIds).toArray();
+  return rows.filter((list) => list.deletedAt === null);
+}
+
+/** Todas las pestañas vivas de una mesa, sin importar el espacio. */
+export async function listWorkspaceCards(workspaceId: string): Promise<Card[]> {
+  const spaceIds = await aliveSpaceIds(workspaceId);
+  if (spaceIds.length === 0) return [];
+  const rows = await db.cards.where('spaceId').anyOf(spaceIds).toArray();
+  return rows.filter((card) => card.deletedAt === null);
+}
+
+function matchesCard(card: Card, tokens: string[]): boolean {
+  const haystack = `${card.customTitle ?? ''} ${card.title} ${card.url} ${card.note ?? ''}`.toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
+
+function matchesNote(note: Note, tokens: string[]): boolean {
+  const haystack = `${noteTitle(note)} ${note.body}`.toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
+
+/** Busca pestañas en todos los espacios vivos de la mesa. */
+export async function searchCardsInWorkspace(workspaceId: string, query: string): Promise<Card[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const tokens = q.split(/\s+/);
+  const spaceIds = await aliveSpaceIds(workspaceId);
+  if (spaceIds.length === 0) return [];
+  const rows = await db.cards.where('spaceId').anyOf(spaceIds).toArray();
+
+  return rows
+    .filter((card) => card.deletedAt === null && matchesCard(card, tokens))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 200);
+}
+
+/** Busca notas en todos los espacios vivos de la mesa. */
+export async function searchNotesInWorkspace(workspaceId: string, query: string): Promise<Note[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const tokens = q.split(/\s+/);
+  const spaceIds = await aliveSpaceIds(workspaceId);
+  if (spaceIds.length === 0) return [];
+  const rows = await db.notes.where('spaceId').anyOf(spaceIds).toArray();
+
+  return rows
+    .filter((note) => note.deletedAt === null && matchesNote(note, tokens))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 200);
+}
+
 /** Búsqueda simple en título, URL y nota. Sin índice full-text todavía. */
 export async function searchCards(spaceId: string, query: string): Promise<Card[]> {
   const q = query.trim().toLowerCase();

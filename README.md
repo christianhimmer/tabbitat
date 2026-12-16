@@ -11,9 +11,10 @@ completas, y ten lo mismo en todos tus navegadores con **tu propio servidor**.
 
 ![Tabbitat: espacios a la izquierda, colecciones con sus pestañas y etiquetas a la derecha](docs/capturas/principal.png)
 
-> **Necesitas dos cosas**: el **servidor** (un contenedor Docker) y la
-> **extensión** (Chrome, Edge, Comet o Firefox). La extensión **no funciona
-> sola**: está pensada para que tus datos vivan en tu servidor.
+> **Necesitas dos cosas**: el **servidor** (un contenedor Docker o un Worker de
+> Cloudflare con D1) y la **extensión** (Chrome, Edge, Comet o Firefox). La
+> extensión **no funciona sola**: está pensada para que tus datos vivan en tu
+> servidor.
 
 **Sitio del proyecto:** <https://christianhimmer.github.io/tabbitat/>
 
@@ -23,6 +24,7 @@ completas, y ten lo mismo en todos tus navegadores con **tu propio servidor**.
 
 1. [Instalación rápida](#instalación-rápida)
 2. [Instalar el servidor](#instalar-el-servidor)
+   - [Opción B — Cloudflare Workers + D1](#opción-b--cloudflare-workers--d1)
 3. [Instalar la extensión](#instalar-la-extensión)
 4. [Conectar la extensión](#conectar-la-extensión)
 5. [Invitar a otras personas](#invitar-a-otras-personas)
@@ -68,6 +70,10 @@ Y conéctala a `http://localhost:8787` con el correo y la contraseña de
 ---
 
 ## Instalar el servidor
+
+Puedes alojarlo de dos formas: en tu propio equipo con **Docker** (abajo) o sin
+servidor propio en **Cloudflare Workers + D1** (al final de esta sección). Las
+dos hablan el mismo protocolo con la extensión.
 
 ### Qué necesitas
 
@@ -173,6 +179,59 @@ docker compose up -d --build
 
 La base de datos se migra sola al arrancar (solo añade columnas; nunca borra).
 
+### Opción B — Cloudflare Workers + D1
+
+Si no quieres tener un equipo encendido, el servidor también corre en
+**Cloudflare Workers** con **D1** (SQLite gestionada). El plan gratuito alcanza
+para uso personal; conviene revisar las cuotas vigentes de Workers y D1.
+
+Requisitos: Node.js 20+ y una cuenta de Cloudflare. La guía completa está en
+[`worker/README.md`](worker/README.md).
+
+```bash
+cd worker
+npm install
+npx wrangler login
+
+# 1. Crea la base D1 y copia su database_id a worker/wrangler.toml
+npx wrangler d1 create tabbitat-sync
+
+# 2. Edita worker/wrangler.toml:
+#    - name, PUBLIC_URL y SERVER_NAME
+#    - routes: pon tu dominio si lo tienes; si no, borra routes y agrega
+#      workers_dev = true para usar https://<worker>.<subdominio>.workers.dev
+npx wrangler d1 migrations apply tabbitat-sync --remote
+
+# 3. Cuenta administradora inicial (solo con la base vacía)
+npx wrangler secret put ADMIN_EMAIL
+npx wrangler secret put ADMIN_PASSWORD
+
+# 4. Publica
+npm run deploy
+curl https://TU-WORKER/health
+```
+
+Debería responder:
+
+```json
+{"ok":true,"service":"tabbitat-sync","version":"1.1.0"}
+```
+
+Notas de esta opción:
+
+- **Cuenta inicial:** si defines `ADMIN_EMAIL` y `ADMIN_PASSWORD` como secretos,
+  se crea sola en la primera petición. Si no, el primer registro desde la
+  extensión queda como administrador.
+- **Dominio propio:** si el dominio está en Cloudflare, usa `routes` con
+  `custom_domain = true` en `wrangler.toml`. Si no, `workers.dev` funciona sin
+  configurar DNS.
+- **Sincronización:** en Cloudflare no hay SSE compartido entre peticiones; la
+  extensión sincroniza con un latido cada 15 s (en Docker los avisos son al
+  instante).
+- **Respaldo:** `npx wrangler d1 export tabbitat-sync --remote --output=tabbitat-backup.sql`.
+- **Migrar desde Docker:** se pueden copiar las tablas del SQLite a D1; los
+  tokens y mesas existentes se conservan.
+
 ---
 
 ## Instalar la extensión
@@ -242,7 +301,8 @@ todas: colecciones, pestañas, etiquetas, notas y tu perfil (nombre, color y fot
 Una vez dentro:
 
 - **Sincroniza sola**: al guardar algo (al instante) y con avisos en vivo del
-  servidor para lo que cambie en otro navegador.
+  servidor para lo que cambie en otro navegador. En Docker los avisos son
+  inmediatos; en Cloudflare se sincroniza con un latido cada 15 s.
 - **Ajustes → Servidor** muestra cuándo fue la última sincronización.
 - **Resincronizar** (en ese mismo panel) vacía la copia de este navegador y la
   baja otra vez del servidor. No borra nada en el servidor.
@@ -308,7 +368,8 @@ escribir en él. Las **etiquetas siguen siendo privadas** de cada persona.
 | Guardar todas las abiertas | Panel derecho → **Guardar ventana** |
 | Guardar y cerrar | Panel derecho → **Guardar y cerrar** |
 | Guardar una sola pestaña abierta | Arrástrala desde el panel a una colección |
-| Buscar | `/` o escribe en la barra superior. Cada resultado dice en qué colección vive y, al pasar el ratón, ofrece **ir a la colección**, **abrir en una pestaña nueva** y **quitar** (con confirmación) |
+| Buscar | `/` o escribe en la barra superior. Busca en **todos los espacios** de la mesa actual y cada resultado dice en qué **espacio** y **colección** vive; al pasar el ratón, ofrece **ir a la colección**, **abrir en una pestaña nueva** y **quitar** (con confirmación) |
+| Buscar duplicados | Botón **Duplicados** en la barra del tablero: agrupa por URL normalizada (ignora http/https, `www`, barra final y parámetros de seguimiento) en todos los espacios y permite revisar y borrar las copias manualmente |
 | Cambiar de espacio | `Alt+]` / `Alt+[` |
 | Ocultar la lista de espacios | Icono junto a **Tabbitat** (vuelve con la pestaña del borde izquierdo) |
 | Ocultar el panel de pestañas | Icono en la cabecera del panel |
@@ -371,6 +432,12 @@ server/
 │   ├── auth.ts           cuentas, sesiones, invitaciones
 │   └── db.ts             esquema SQLite y migraciones
 └── Dockerfile
+
+worker/
+├── src/                  mismo servidor adaptado a Workers + D1
+├── migrations/           esquema D1
+├── wrangler.toml         configuración del Worker y su dominio
+└── README.md             guía de despliegue en Cloudflare
 ```
 
 ### Cómo funciona la sincronización
@@ -420,6 +487,10 @@ un navegador, o exportar un respaldo de vez en cuando.
 **¿Cuánto ocupa?**
 La extensión pesa ~620 KB (fuente incluida). El servidor, con miles de pestañas,
 unos pocos MB. Un respaldo completo de 1.000 pestañas ronda 1 MB.
+
+**¿Y si no quiero mantener un servidor encendido?**
+Usa la opción de Cloudflare Workers + D1 de arriba: no hay equipo que mantener y
+la extensión se conecta igual con la URL del Worker.
 
 ---
 

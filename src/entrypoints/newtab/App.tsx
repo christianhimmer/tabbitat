@@ -22,6 +22,8 @@ import {
   listWorkspaces,
   listSessions,
   listSpaces,
+  listWorkspaceCards,
+  listWorkspaceLists,
   createNote,
   deleteNote,
   mergeLists,
@@ -32,8 +34,8 @@ import {
   notesByList,
   renameLabel,
   renameList,
-  searchCards,
-  searchNotes,
+  searchCardsInWorkspace,
+  searchNotesInWorkspace,
   sessionUrls,
   setCardLabelsByNames,
   setLabelColor,
@@ -87,6 +89,7 @@ import { ExportDialog } from './components/ExportDialog';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { colorFor } from './components/Favicon';
 import { COLOR_OPTIONS, labelColor } from '@/lib/tabColors';
+import { groupDuplicateCards } from '@/lib/duplicates';
 import { buildExport, downloadFile } from '@/lib/exportLists';
 import { loadConnections, removeConnection, upsertConnection, type Connection } from '@/sync/connections';
 import { normalizeUrl, server, type Invite, type ServerSettings } from '@/sync/client';
@@ -172,6 +175,8 @@ export default function App() {
   const [openInBackground, setOpenInBackground] = useState(true);
   const [prefsReady, setPrefsReady] = useState(false);
   const [query, setQuery] = useState('');
+  /** Vista de pestañas duplicadas en todos los espacios de la mesa. */
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -274,6 +279,14 @@ export default function App() {
     EMPTY_LISTS,
   );
 
+  // Colecciones y sesiones de toda la mesa: sitúan los resultados de búsqueda
+  // y de duplicados sin importar en qué espacio estén.
+  const workspaceLists = useLiveQuery(
+    () => (workspaceId ? listWorkspaceLists(workspaceId) : Promise.resolve(EMPTY_LISTS)),
+    [workspaceId],
+    EMPTY_LISTS,
+  );
+
   const grouped = useLiveQuery(
     () => (spaceId ? cardsByList(spaceId) : Promise.resolve(EMPTY_GROUPED)),
     [spaceId],
@@ -304,33 +317,74 @@ export default function App() {
   );
 
   const results = useLiveQuery(
-    () => (spaceId && query.trim() ? searchCards(spaceId, query) : Promise.resolve(EMPTY_CARDS)),
-    [spaceId, query],
+    () =>
+      workspaceId && query.trim()
+        ? searchCardsInWorkspace(workspaceId, query)
+        : Promise.resolve(EMPTY_CARDS),
+    [workspaceId, query],
     EMPTY_CARDS,
   );
 
   const noteResults = useLiveQuery(
-    () => (spaceId && query.trim() ? searchNotes(spaceId, query) : Promise.resolve(EMPTY_NOTES)),
-    [spaceId, query],
+    () =>
+      workspaceId && query.trim()
+        ? searchNotesInWorkspace(workspaceId, query)
+        : Promise.resolve(EMPTY_NOTES),
+    [workspaceId, query],
     EMPTY_NOTES,
   );
 
-  /** Nombre y color de cada colección, para los resultados de búsqueda. */
+  // Todas las pestañas vivas de la mesa: alimenta la vista de duplicados.
+  const workspaceCards = useLiveQuery(
+    () => (workspaceId ? listWorkspaceCards(workspaceId) : Promise.resolve(EMPTY_CARDS)),
+    [workspaceId],
+    EMPTY_CARDS,
+  );
+
+  const duplicateGroups = useMemo(() => groupDuplicateCards(workspaceCards), [workspaceCards]);
+  const duplicateTabCount = useMemo(
+    () => duplicateGroups.reduce((total, group) => total + group.cards.length, 0),
+    [duplicateGroups],
+  );
+
+  /** Nombre, color y espacio de cada colección, para búsqueda y duplicados. */
   const listInfo = useMemo(() => {
-    const map = new Map<string, { name: string; color: string | null }>();
-    for (const list of spaceCollections) map.set(list.id, { name: list.name, color: list.color });
+    const spacesById = new Map(spaces.map((space) => [space.id, space]));
+    const map = new Map<
+      string,
+      {
+        name: string;
+        color: string | null;
+        spaceId: string;
+        spaceName: string;
+        spaceColor: string | null;
+      }
+    >();
+    for (const list of workspaceLists) {
+      const space = spacesById.get(list.spaceId);
+      map.set(list.id, {
+        name: list.name,
+        color: list.color,
+        spaceId: list.spaceId,
+        spaceName: space?.name ?? 'Sin espacio',
+        spaceColor: space ? space.color ?? colorFor(space.name) : null,
+      });
+    }
     return map;
-  }, [spaceCollections]);
+  }, [workspaceLists, spaces]);
 
   // Al saltar desde un resultado, se deja la colección a la vista y se resalta
-  // un momento para que se vea dónde ha aterrizado el usuario.
+  // un momento para que se vea dónde ha aterrizado el usuario. Si viene de otro
+  // espacio, `collections` cambia cuando cargan sus colecciones y entonces sí
+  // encontramos el elemento.
   useEffect(() => {
     if (!focusedList) return;
     const element = document.getElementById(`list-${focusedList}`);
-    element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!element) return;
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const timer = window.setTimeout(() => setFocusedList(null), 1600);
     return () => window.clearTimeout(timer);
-  }, [focusedList]);
+  }, [focusedList, spaceId, collections]);
 
   useEffect(() => {
     if (!toast) return;
@@ -521,6 +575,7 @@ export default function App() {
   const selectSpace = (id: string) => {
     setSpaceId(id);
     setQuery('');
+    setDuplicatesOpen(false);
   };
 
   /**
@@ -530,9 +585,11 @@ export default function App() {
    */
   const jumpToCollection = (card: Card) => {
     setQuery('');
+    setDuplicatesOpen(false);
     setSelection(null);
     setColorFilter(null);
     setTagFilter(null);
+    if (card.spaceId !== spaceId) setSpaceId(card.spaceId);
     setExpanded((previous) => new Set(previous).add(card.listId));
     setFocusedList(card.listId);
   };
@@ -545,6 +602,7 @@ export default function App() {
     setWorkspaceId(id);
     setSpaceId(null);
     setQuery('');
+    setDuplicatesOpen(false);
     setSelection(null);
     setSettingsOpen(false);
 
@@ -555,6 +613,18 @@ export default function App() {
         setSpaceId(space.id);
       }
     })();
+  };
+
+  const toggleDuplicates = () => {
+    const next = !duplicatesOpen;
+    setDuplicatesOpen(next);
+    if (next) setQuery('');
+    setSelection(null);
+  };
+
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    if (value.trim()) setDuplicatesOpen(false);
   };
 
   const addSpace = async (name: string) => {
@@ -1104,8 +1174,8 @@ export default function App() {
     if (!selection || selection.kind !== 'tabs') return;
     let opened = 0;
     for (const id of selection.ids) {
-      const card = allCards.find((row) => row.id === id);
-      if (!card) continue;
+      const card = await db.cards.get(id);
+      if (!card || card.deletedAt !== null) continue;
       await browser.tabs.create({ url: card.url, active: false });
       opened += 1;
     }
@@ -1685,13 +1755,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.token]);
 
-  // Latido de seguridad: cada minuto, por si la conexión de avisos se quedó
-  // callada sin avisar (red, túnel, servidor reiniciado).
+  // Latido de seguridad: cada 15 s, por si la conexión de avisos no está
+  // disponible (en Cloudflare no hay SSE compartido entre peticiones).
   useEffect(() => {
     if (!connection) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void runSync(connection, true);
-    }, 60_000);
+    }, 15_000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.id, connection?.token]);
@@ -1717,6 +1787,30 @@ export default function App() {
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
+
+  /** Fila de resultado para búsqueda y duplicados, con espacio y colección. */
+  const renderCardResult = (card: Card) => {
+    const info = listInfo.get(card.listId);
+    return (
+      <SearchResultRow
+        key={card.id}
+        card={card}
+        listName={info?.name ?? 'Sin colección'}
+        listColor={info?.color ?? null}
+        spaceName={info?.spaceName ?? 'Sin espacio'}
+        spaceColor={info?.spaceColor ?? null}
+        selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
+        tags={card.labelIds
+          .map((id) => labelInfo.get(id))
+          .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
+        onSelect={toggleTabSelection}
+        onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
+        onOpenNew={(row) => void browser.tabs.create({ url: row.url, active: true })}
+        onJump={jumpToCollection}
+        onDelete={setPendingDelete}
+      />
+    );
+  };
 
   // Sin conexión no hay app: Tabbitat vive en el servidor a propósito.
   if (!connectionsReady) return <div className="onboarding" />;
@@ -1765,7 +1859,7 @@ export default function App() {
         onSelectWorkspace={selectWorkspace}
         onCreateWorkspace={(name) => void addWorkspace(name)}
         onSortSpaces={() => void sortSpacesByName().then(() => setToast('Espacios ordenados'))}
-        onQuery={setQuery}
+        onQuery={changeQuery}
         onOpenSettings={() => openSettings('profile')}
         onOpenWorkspace={() => openSettings('workspace')}
         onDeleteWorkspace={() => void removeWorkspace()}
@@ -1799,134 +1893,149 @@ export default function App() {
                 <span className="space-stat">
                   {results.length + noteResults.length}{' '}
                   {results.length + noteResults.length === 1 ? 'resultado' : 'resultados'} para “
-                  {query.trim()}”
+                  {query.trim()}” · todos los espacios
+                </span>
+              </div>
+            </div>
+          ) : duplicatesOpen ? (
+            <div className="view-head">
+              <div className="space-head">
+                <h1>Duplicados</h1>
+                <span className="space-sep" aria-hidden="true" />
+                <span className="space-stat">
+                  {duplicateGroups.length}{' '}
+                  {duplicateGroups.length === 1 ? 'grupo' : 'grupos'} · {duplicateTabCount}{' '}
+                  {duplicateTabCount === 1 ? 'pestaña repetida' : 'pestañas repetidas'} · todos los
+                  espacios
                 </span>
               </div>
             </div>
           ) : (
-            <>
-              <div className="view-head">
-                <div className="space-head">
-                  {editingSpace ? (
-                    <form
-                      className="space-edit"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void saveSpaceEdit();
+            <div className="view-head">
+              <div className="space-head">
+                {editingSpace ? (
+                  <form
+                    className="space-edit"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void saveSpaceEdit();
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="space-chip is-editable"
+                      style={{ background: spaceColor ?? colorFor(spaceName) }}
+                      title="Color del espacio"
+                      onClick={() => setSpaceColor(nextColor(spaceColor))}
+                    />
+                    <input
+                      autoFocus
+                      value={spaceName}
+                      onChange={(event) => setSpaceName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') setEditingSpace(false);
                       }}
-                    >
+                    />
+                    <div className="space-palette">
                       <button
                         type="button"
-                        className="space-chip is-editable"
-                        style={{ background: spaceColor ?? colorFor(spaceName) }}
-                        title="Color del espacio"
-                        onClick={() => setSpaceColor(nextColor(spaceColor))}
+                        className={`swatch-btn is-none${spaceColor === null ? ' is-checked' : ''}`}
+                        title="Sin color"
+                        onClick={() => setSpaceColor(null)}
                       />
-                      <input
-                        autoFocus
-                        value={spaceName}
-                        onChange={(event) => setSpaceName(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape') setEditingSpace(false);
-                        }}
-                      />
-                      <div className="space-palette">
+                      {COLOR_OPTIONS.map((option) => (
                         <button
+                          key={option.name}
                           type="button"
-                          className={`swatch-btn is-none${spaceColor === null ? ' is-checked' : ''}`}
-                          title="Sin color"
-                          onClick={() => setSpaceColor(null)}
+                          className={`swatch-btn${spaceColor === option.hex ? ' is-checked' : ''}`}
+                          title={option.label}
+                          style={{ background: option.hex }}
+                          onClick={() => setSpaceColor(option.hex)}
                         />
-                        {COLOR_OPTIONS.map((option) => (
-                          <button
-                            key={option.name}
-                            type="button"
-                            className={`swatch-btn${spaceColor === option.hex ? ' is-checked' : ''}`}
-                            title={option.label}
-                            style={{ background: option.hex }}
-                            onClick={() => setSpaceColor(option.hex)}
-                          />
-                        ))}
-                      </div>
-                      <button type="submit" className="button">
-                        Guardar
-                      </button>
-                      <button type="button" className="button ghost" onClick={() => setEditingSpace(false)}>
-                        Cancelar
-                      </button>
-                    </form>
-                  ) : (
-                    <>
-                      <span
-                        className="space-chip"
-                        style={{ background: activeSpace?.color ?? colorFor(activeSpace?.name ?? '') }}
-                        aria-hidden="true"
-                      />
-                      <h1 onDoubleClick={startSpaceEdit} title="Doble clic para editar el espacio">
-                        {activeSpace?.name ?? 'Tus pestañas'}
-                      </h1>
-                      <button
-                        type="button"
-                        className="ghost-icon space-pencil"
-                        title="Editar nombre y color del espacio"
-                        onClick={startSpaceEdit}
-                      >
-                        <PencilIcon />
-                      </button>
-                      <span className="space-sep" aria-hidden="true" />
-                      <span className="space-stat">
-                        {lists.length} {lists.length === 1 ? 'colección' : 'colecciones'}
-                      </span>
-                      <span className="space-sep" aria-hidden="true" />
-                      <span className="space-stat">{totalTabs} pestañas</span>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="board-head">
-                <CollectionToolbar
-                  order={order}
-                  view={view}
-                  colorFilter={colorFilter}
-                  labels={labels}
-                  tagFilter={tagFilter}
-                  onOrder={setOrder}
-                  onView={setView}
-                  onColorFilter={setColorFilter}
-                  onTagFilter={setTagFilter}
-                  onExpandAll={expandAll}
-                  onCollapseAll={collapseAll}
-                />
-
-                <div className="board-actions">
-                  {creating ? (
-                    <form className="inline-create" onSubmit={submitCollection}>
-                      <input
-                        autoFocus
-                        value={draftName}
-                        placeholder="Nombre de la colección"
-                        onChange={(event) => setDraftName(event.target.value)}
-                        onBlur={() => {
-                          if (!draftName.trim()) setCreating(false);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape') {
-                            setDraftName('');
-                            setCreating(false);
-                          }
-                        }}
-                      />
-                    </form>
-                  ) : (
-                    <button type="button" className="button" onClick={() => setCreating(true)}>
-                      + Nueva colección
+                      ))}
+                    </div>
+                    <button type="submit" className="button">
+                      Guardar
                     </button>
-                  )}
-
-                </div>
+                    <button type="button" className="button ghost" onClick={() => setEditingSpace(false)}>
+                      Cancelar
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <span
+                      className="space-chip"
+                      style={{ background: activeSpace?.color ?? colorFor(activeSpace?.name ?? '') }}
+                      aria-hidden="true"
+                    />
+                    <h1 onDoubleClick={startSpaceEdit} title="Doble clic para editar el espacio">
+                      {activeSpace?.name ?? 'Tus pestañas'}
+                    </h1>
+                    <button
+                      type="button"
+                      className="ghost-icon space-pencil"
+                      title="Editar nombre y color del espacio"
+                      onClick={startSpaceEdit}
+                    >
+                      <PencilIcon />
+                    </button>
+                    <span className="space-sep" aria-hidden="true" />
+                    <span className="space-stat">
+                      {lists.length} {lists.length === 1 ? 'colección' : 'colecciones'}
+                    </span>
+                    <span className="space-sep" aria-hidden="true" />
+                    <span className="space-stat">{totalTabs} pestañas</span>
+                  </>
+                )}
               </div>
-            </>
+            </div>
+          )}
+
+          {!searching && (
+            <div className="board-head">
+              <CollectionToolbar
+                order={order}
+                view={view}
+                colorFilter={colorFilter}
+                labels={labels}
+                tagFilter={tagFilter}
+                onOrder={setOrder}
+                onView={setView}
+                onColorFilter={setColorFilter}
+                onTagFilter={setTagFilter}
+                onExpandAll={expandAll}
+                onCollapseAll={collapseAll}
+                duplicatesOpen={duplicatesOpen}
+                duplicateCount={duplicateGroups.length}
+                onToggleDuplicates={toggleDuplicates}
+              />
+
+              <div className="board-actions">
+                {creating ? (
+                  <form className="inline-create" onSubmit={submitCollection}>
+                    <input
+                      autoFocus
+                      value={draftName}
+                      placeholder="Nombre de la colección"
+                      onChange={(event) => setDraftName(event.target.value)}
+                      onBlur={() => {
+                        if (!draftName.trim()) setCreating(false);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          setDraftName('');
+                          setCreating(false);
+                        }
+                      }}
+                    />
+                  </form>
+                ) : (
+                  <button type="button" className="button" onClick={() => setCreating(true)}>
+                    + Nueva colección
+                  </button>
+                )}
+              </div>
+            </div>
           )}
 
           {searching ? (
@@ -1937,46 +2046,67 @@ export default function App() {
                 {noteResults.length > 0 && (
                   <div className="search-results search-notes">
                     <p className="search-group">Notas</p>
-                    {noteResults.map((note) => (
-                      <NoteCard
-                        key={note.id}
-                        note={note}
-                        listName={listInfo.get(note.listId)?.name ?? 'Sin colección'}
-                        onOpen={(row) =>
-                          setEditingNote({
-                            note: row,
-                            listName: listInfo.get(row.listId)?.name ?? 'Nota',
-                          })
-                        }
-                        onDelete={setPendingNoteDelete}
-                      />
-                    ))}
+                    {noteResults.map((note) => {
+                      const info = listInfo.get(note.listId);
+                      return (
+                        <NoteCard
+                          key={note.id}
+                          note={note}
+                          spaceName={info?.spaceName ?? 'Sin espacio'}
+                          listName={info?.name ?? 'Sin colección'}
+                          onOpen={(row) =>
+                            setEditingNote({
+                              note: row,
+                              listName: info
+                                ? `${info.name} · ${info.spaceName}`
+                                : 'Nota',
+                            })
+                          }
+                          onDelete={setPendingNoteDelete}
+                        />
+                      );
+                    })}
                   </div>
                 )}
 
                 {results.length > 0 && (
                   <div className="search-results">
                     {noteResults.length > 0 && <p className="search-group">Pestañas</p>}
-                    {results.map((card) => (
-                      <SearchResultRow
-                        key={card.id}
-                        card={card}
-                        listName={listInfo.get(card.listId)?.name ?? 'Sin colección'}
-                        listColor={listInfo.get(card.listId)?.color ?? null}
-                        selected={selection?.kind === 'tabs' && selection.ids.includes(card.id)}
-                        tags={card.labelIds
-                          .map((id) => labelInfo.get(id))
-                          .filter((tag): tag is { name: string; color: string } => Boolean(tag))}
-                        onSelect={toggleTabSelection}
-                        onOpen={(row) => void browser.tabs.create({ url: row.url, active: !openInBackground })}
-                        onOpenNew={(row) => void browser.tabs.create({ url: row.url, active: true })}
-                        onJump={jumpToCollection}
-                        onDelete={setPendingDelete}
-                      />
-                    ))}
+                    {results.map(renderCardResult)}
                   </div>
                 )}
               </>
+            )
+          ) : duplicatesOpen ? (
+            duplicateGroups.length === 0 ? (
+              <div className="empty">
+                <p className="empty-title">Sin duplicados</p>
+                <p className="empty-text">
+                  No hay pestañas repetidas en los espacios de esta mesa.
+                </p>
+              </div>
+            ) : (
+              <div className="duplicates-panel">
+                <p className="duplicates-hint">
+                  Misma URL normalizada: se ignoran http/https, www, barra final y parámetros de
+                  seguimiento. Revisa cada grupo y borra las copias que sobren.
+                </p>
+                {duplicateGroups.map((group) => (
+                  <section key={group.key} className="duplicate-group">
+                    <header className="duplicate-head">
+                      <span className="duplicate-count">
+                        {group.cards.length} copias
+                      </span>
+                      <span className="duplicate-url" title={group.key}>
+                        {group.key}
+                      </span>
+                    </header>
+                    <div className="search-results">
+                      {group.cards.map(renderCardResult)}
+                    </div>
+                  </section>
+                ))}
+              </div>
             )
           ) : lists.length === 0 ? (
             <div className="empty">
@@ -2079,7 +2209,11 @@ export default function App() {
           title="¿Quitar esta nota?"
           body={`“${noteTitle(pendingNoteDelete)}” se quitará de “${
             listInfo.get(pendingNoteDelete.listId)?.name ?? 'su colección'
-          }”. Las demás notas y pestañas no se tocan.`}
+          }”${
+            listInfo.get(pendingNoteDelete.listId)?.spaceName
+              ? `, en el espacio “${listInfo.get(pendingNoteDelete.listId)!.spaceName}”`
+              : ''
+          }. Las demás notas y pestañas no se tocan.`}
           confirmLabel="Quitar"
           danger
           onCancel={() => setPendingNoteDelete(null)}
@@ -2120,7 +2254,11 @@ export default function App() {
           title="¿Quitar esta pestaña?"
           body={`“${cardTitle(pendingDelete)}” se quitará de “${
             listInfo.get(pendingDelete.listId)?.name ?? 'su colección'
-          }”. Las demás pestañas de la colección no se tocan.`}
+          }”${
+            listInfo.get(pendingDelete.listId)?.spaceName
+              ? `, en el espacio “${listInfo.get(pendingDelete.listId)!.spaceName}”`
+              : ''
+          }. Las demás pestañas de la colección no se tocan.`}
           confirmLabel="Quitar"
           danger
           onCancel={() => setPendingDelete(null)}

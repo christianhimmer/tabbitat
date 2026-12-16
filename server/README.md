@@ -5,6 +5,9 @@ compartidas y el protocolo de sync que usa la extensión.
 
 Un solo contenedor, un solo archivo SQLite. El respaldo es copiar un archivo.
 
+> ¿Prefieres no mantener un servidor propio? El mismo servidor está disponible
+> como **Cloudflare Worker + D1**: ver [`worker/README.md`](../worker/README.md).
+
 ## Arranque rápido
 
 ```bash

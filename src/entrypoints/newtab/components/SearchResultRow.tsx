@@ -10,6 +10,10 @@ interface Props {
   listName: string;
   /** Color de esa colección, para el punto junto al nombre. */
   listColor: string | null;
+  /** Espacio al que pertenece la colección (visible en búsqueda y duplicados). */
+  spaceName?: string;
+  /** Color del espacio, para su punto. */
+  spaceColor?: string | null;
   /** Etiquetas de esta pestaña, con su color. */
   tags?: Array<{ name: string; color: string }>;
   selected: boolean;
@@ -30,6 +34,8 @@ export function SearchResultRow({
   card,
   listName,
   listColor,
+  spaceName,
+  spaceColor,
   tags = [],
   selected,
   onSelect,
@@ -98,10 +104,25 @@ export function SearchResultRow({
         </span>
       )}
 
+      {spaceName && (
+        <span className="search-row-space" title={`Espacio «${spaceName}»`}>
+          <span
+            className="search-row-list-dot"
+            style={{ background: spaceColor ?? 'var(--accent)' }}
+            aria-hidden="true"
+          />
+          {spaceName}
+        </span>
+      )}
+
       <button
         type="button"
         className="search-row-list"
-        title={`Ir a la colección «${listName}»`}
+        title={
+          spaceName
+            ? `Ir a la colección «${listName}» en el espacio «${spaceName}»`
+            : `Ir a la colección «${listName}»`
+        }
         onClick={(event) => {
           event.stopPropagation();
           onJump(card);
@@ -119,7 +140,7 @@ export function SearchResultRow({
         <button
           type="button"
           className="ghost-icon"
-          title={`Ir a la colección «${listName}»`}
+          title={spaceName ? `Ir a la colección «${listName}» en el espacio «${spaceName}»` : `Ir a la colección «${listName}»`}
           onClick={(event) => {
             event.stopPropagation();
             onJump(card);

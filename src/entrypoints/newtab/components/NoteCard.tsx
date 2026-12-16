@@ -7,6 +7,8 @@ interface Props {
   note: Note;
   /** Nombre de la colección, para los resultados de búsqueda. */
   listName?: string;
+  /** Nombre del espacio, para los resultados de búsqueda. */
+  spaceName?: string;
   onOpen: (note: Note) => void;
   onDelete: (note: Note) => void;
   /** Si se pasa, la nota se puede arrastrar (misma mecánica que las pestañas). */
@@ -21,7 +23,7 @@ function excerpt(body: string, max = 160): string {
 }
 
 /** Tarjeta de una nota: título y primeras palabras del cuerpo. */
-export function NoteCard({ note, listName, onOpen, onDelete, onDragStart }: Props) {
+export function NoteCard({ note, listName, spaceName, onOpen, onDelete, onDragStart }: Props) {
   const text = excerpt(note.body);
 
   return (
@@ -66,7 +68,11 @@ export function NoteCard({ note, listName, onOpen, onDelete, onDragStart }: Prop
 
       <div className="tab-card-foot">
         {text ? <span className="tab-card-sub note-excerpt">{text}</span> : <span className="tab-card-sub">Nota vacía</span>}
-        {listName && <span className="tab-card-list">{listName}</span>}
+        {(spaceName || listName) && (
+          <span className="tab-card-list">
+            {[spaceName, listName].filter(Boolean).join(' · ')}
+          </span>
+        )}
       </div>
     </article>
   );

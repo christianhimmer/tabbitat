@@ -45,3 +45,7 @@ referencia/
 /*.png
 server/.env
 server/data/
+
+# Wrangler local
+worker/.wrangler/
+worker/.dev.vars

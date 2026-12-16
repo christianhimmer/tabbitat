@@ -1,0 +1,24 @@
+{
+  "name": "tabbitat-sync-worker",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Servidor de sincronización de Tabbitat en Cloudflare Workers + D1",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply tabbitat-sync --local",
+    "db:migrate:remote": "wrangler d1 migrations apply tabbitat-sync --remote"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.0",
+    "hono": "^4.6.14"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "typescript": "^5.7.2",
+    "wrangler": "^4.174.0"
+  }
+}

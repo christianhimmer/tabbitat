@@ -1,0 +1,22 @@
+name = "tabbitat-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Dominio propio del Worker (mismo que usa la extensión).
+routes = [
+  { pattern = "tabbitat.christianhimmer.com", custom_domain = true },
+]
+
+# Base SQLite gestionada por Cloudflare (D1).
+[[d1_databases]]
+binding = "DB"
+database_name = "tabbitat-sync"
+database_id = "660e381a-141b-472b-87b5-d28d58ec99f7"
+migrations_dir = "migrations"
+
+[vars]
+SERVER_NAME = "Tabbitat"
+PUBLIC_URL = "https://tabbitat.christianhimmer.com"
+ALLOW_REGISTRATION = "0"
+TOKEN_DAYS = "90"
+PULL_LIMIT = "500"

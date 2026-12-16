@@ -10,6 +10,7 @@ import {
   cardsByList,
   countCardsByList,
   createList,
+  createNote,
   createSession,
   createSpace,
   deleteCard,
@@ -19,12 +20,16 @@ import {
   listCards,
   listLabels,
   listLists,
+  listWorkspaceCards,
+  listWorkspaceLists,
   listSessions,
   mergeLists,
   moveCard,
   moveList,
   moveListToSpace,
   searchCards,
+  searchCardsInWorkspace,
+  searchNotesInWorkspace,
   sessionUrls,
   setCardLabelsByNames,
   setListColor,
@@ -455,5 +460,43 @@ describe('búsqueda', () => {  it('exige todos los tokens y mira título, URL y 
     expect((await searchCards(space.id, 'webpack')).map((c) => c.title)).toEqual(['Vite']);
     expect(await searchCards(space.id, 'react webpack')).toEqual([]);
     expect(await searchCards(space.id, '   ')).toEqual([]);
+  });
+});
+
+describe('búsqueda en toda la mesa', () => {
+  it('busca pestañas y notas en todos los espacios, pero no en otra mesa', async () => {
+    const a = await ensureDefaultSpace();
+    const b = await createSpace('Trabajo');
+    const other = await createWorkspace('Casa');
+    const fuera = await createSpace('Fuera', other.id);
+
+    const listA = await createList(a.id, 'Uno');
+    const listB = await createList(b.id, 'Dos');
+    const listC = await createList(fuera.id, 'Tres');
+
+    await addCards(listA.id, [{ url: 'https://react.dev', title: 'React docs' }]);
+    await addCards(listB.id, [{ url: 'https://vite.dev', title: 'Vite' }]);
+    await addCards(listC.id, [{ url: 'https://ajeno.com', title: 'React fuera' }]);
+    await createNote(listB.id, { title: 'Nota React', body: 'contenido' });
+    await createNote(listC.id, { title: 'Nota React', body: 'fuera' });
+
+    expect((await searchCardsInWorkspace(a.workspaceId, 'react')).map((c) => c.title)).toEqual([
+      'React docs',
+    ]);
+    expect((await searchNotesInWorkspace(a.workspaceId, 'react')).map((n) => n.title)).toEqual([
+      'Nota React',
+    ]);
+    expect((await listWorkspaceLists(a.workspaceId)).map((l) => l.name).sort()).toEqual([
+      'Dos',
+      'Uno',
+    ]);
+    expect((await listWorkspaceCards(a.workspaceId)).map((c) => c.title).sort()).toEqual([
+      'React docs',
+      'Vite',
+    ]);
+
+    const vite = (await listCards(listB.id))[0]!;
+    await deleteCard(vite.id);
+    expect((await listWorkspaceCards(a.workspaceId)).map((c) => c.title)).toEqual(['React docs']);
   });
 });
